@@ -4,31 +4,34 @@
 #define LIB_INCLUDE_MNISTCSVDATASET_HPP_
 
 #include <array>
-#include <fstream>
-#include <mutex>  // NOLINT(build/c++11)
-#include <shared_mutex>
-#include <sstream>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "include/perceptron.hpp"
+
+// Images and labels from a CSV file: a label from 0 to 9 and 784 pixels from
+// 0 to 255 in each line. A first line that doesn't start with a number is a
+// header. The data doesn't change after loading, so any number of threads may
+// read it.
 class MnistCsvDataSet final {
  public:
-    static constexpr uint8_t kMnistImageWidth = 28;
-    static constexpr uint8_t kMnistImageHeight = 28;
-    static constexpr uint16_t kMnistImageSize =
+    static constexpr std::size_t kMnistImageWidth = 28;
+    static constexpr std::size_t kMnistImageHeight = 28;
+    static constexpr std::size_t kMnistImageSize =
         kMnistImageWidth * kMnistImageHeight;
+    static constexpr std::size_t kMnistNumClasses = 10;
     static constexpr char kMnistCsvDelimiter = ',';
 
-    using Image_t = std::array<uint8_t, kMnistImageSize>;
-    using Label_t = uint8_t;
-    using Pixel_t = uint8_t;
+    using Image_t = std::array<std::uint8_t, kMnistImageSize>;
+    using Label_t = std::uint8_t;
+    using Pixel_t = std::uint8_t;
     using Entry_t = std::pair<Label_t, Image_t>;
     using container_type = std::vector<Entry_t>;
 
-    explicit MnistCsvDataSet(const std::string& aCsvPath) {
-        m_isLoaded = loadCsv(aCsvPath);
-    }
+    explicit MnistCsvDataSet(const std::string& aCsvPath);
 
     MnistCsvDataSet(const MnistCsvDataSet& aOther) = delete;
     MnistCsvDataSet& operator=(const MnistCsvDataSet& aOther) = delete;
@@ -38,97 +41,25 @@ class MnistCsvDataSet final {
 
     ~MnistCsvDataSet() = default;
 
-    std::size_t size() const noexcept {
-        std::shared_lock lock(m_mutex);
-        return m_data.size();
-    }
+    std::size_t size() const noexcept;
+    const Entry_t& operator[](std::size_t aIndex) const noexcept;
+    const Entry_t& at(std::size_t aIndex) const;
 
-    const Entry_t& operator[](std::size_t aIndex) const noexcept {
-        std::shared_lock lock(m_mutex);
-        return m_data[aIndex];
-    }
+    // False if the file is missing, empty or has a wrong line
+    bool isLoaded() const noexcept;
+    // What went wrong, empty if the file is loaded
+    const std::string& error() const noexcept;
 
-    const Entry_t& at(std::size_t aIndex) const {
-        std::shared_lock lock(m_mutex);
-        return m_data.at(aIndex);
-    }
+    // The first aLimit samples for the network, all of them for 0. The pixels
+    // are scaled to 0..1. The data set must outlive the result.
+    Samples samples(std::size_t aLimit = 0) const;
 
-    bool isLoaded() const noexcept {
-        return m_isLoaded;
-    }
+    // The input of the network for the image
+    static std::vector<double> normalize(const Image_t& aImage);
 
  private:
-    bool loadCsv(const std::string& aPath) {
-        std::ifstream file(aPath);
-        if (!file.is_open()) {
-            return false;
-        }
-
-        std::vector<Entry_t> temp;
-        std::string line;
-
-        // A first line is a header, skip it
-        std::getline(file, line);
-
-        while (std::getline(file, line)) {
-            try {
-                temp.emplace_back(parseLine(line));
-            } catch (...) {
-                return false;
-            }
-        }
-
-        std::unique_lock lock(m_mutex);
-        m_data = std::move(temp);
-
-        return true;
-    }
-
-    static Entry_t parseLine(const std::string& aLine) {
-        std::istringstream ss(aLine);
-        std::string token;
-
-        // Get label
-        if (!std::getline(ss, token, kMnistCsvDelimiter)) {
-            throw std::runtime_error("Missing label in CSV file");
-        }
-
-        int value = std::stoi(token);
-        if (value < 0 || value > 9) {
-            throw std::runtime_error("Invalid label value: " +
-                                     std::to_string(value));
-        }
-        Label_t label = static_cast<Label_t>(value);
-
-        // Get image
-        Image_t image{};
-        std::size_t pixelCount = 0;
-        while (std::getline(ss, token, kMnistCsvDelimiter)) {
-            if (pixelCount >= kMnistImageSize) {
-                throw std::runtime_error("Too many pixel values in line");
-            }
-
-            value = std::stoi(token);
-            if (value < 0 || value > 255) {
-                throw std::runtime_error("Pixel out of range: " +
-                                         std::to_string(value));
-            }
-
-            image[pixelCount++] = static_cast<Pixel_t>(value);
-        }
-
-        if (pixelCount != kMnistImageSize) {
-            throw std::runtime_error("Invalid pixel count: expected " +
-                    std::to_string(kMnistImageSize) + ", got " +
-                    std::to_string(pixelCount));
-        }
-
-        return {label, image};
-    }
-
     container_type m_data;
-    mutable std::shared_mutex m_mutex;
-    bool m_isLoaded = false;
+    std::string m_error;
 };
 
 #endif  // LIB_INCLUDE_MNISTCSVDATASET_HPP_
