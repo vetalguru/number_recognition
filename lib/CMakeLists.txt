@@ -1,28 +1,36 @@
-cmake_minimum_required(VERSION 3.25)
+include(CheckCXXSourceCompiles)
 
-project(${LIB_RECOGNITION_NAME})
+find_package(Boost 1.74.0 REQUIRED COMPONENTS json)
+find_package(Threads REQUIRED)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-set(HEADERS_LIST ${CMAKE_CURRENT_SOURCE_DIR}/include/neuron.hpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/include/perceptron.hpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/include/mnistcsvdataset.hpp)
-
-set(SOURCES_LIST ${CMAKE_CURRENT_SOURCE_DIR}/src/perceptron.cpp
-                 ${CMAKE_CURRENT_SOURCE_DIR}/src/neuron.cpp)
-
-add_library(
-    ${LIB_RECOGNITION_NAME}
-    SHARED
-    ${SOURCES_LIST}
-    ${HEADERS_LIST}
+add_library(${LIB_RECOGNITION_NAME}
+    src/digitimage.cpp
+    src/kernels.cpp
+    src/mnistcsvdataset.cpp
+    src/modelfile.cpp
+    src/neuron.cpp
+    src/perceptron.cpp
+    src/threadpool.cpp
 )
 
-target_include_directories(
-    ${LIB_RECOGNITION_NAME}
-    PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${THIRDPARTY_DIR}/logger
-)
+# The sources include "include/<name>.hpp"
+target_include_directories(${LIB_RECOGNITION_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(${LIB_RECOGNITION_NAME} PRIVATE Boost::json Threads::Threads)
+
+# "#pragma omp simd" lets the compiler reorder sums, no OpenMP runtime is used
+set(KERNEL_OPTIONS -fopenmp-simd)
+if(NOT NUMREC_COVERAGE)
+    list(APPEND KERNEL_OPTIONS -O3 -ffp-contract=fast)
+endif()
+set_property(SOURCE src/kernels.cpp APPEND PROPERTY COMPILE_OPTIONS ${KERNEL_OPTIONS})
+
+# Build the inner loops for AVX2 too where the compiler and the system can
+# choose a version of a function at start. Sanitizers don't support it.
+check_cxx_source_compiles("
+    __attribute__((target_clones(\"arch=x86-64-v3\", \"default\")))
+    int twice(int value) { return 2 * value; }
+    int main(int argc, char**) { return twice(argc); }
+" NUMREC_HAS_TARGET_CLONES)
+if(NUMREC_HAS_TARGET_CLONES AND NOT NUMREC_SANITIZE AND NOT NUMREC_COVERAGE)
+    set_property(SOURCE src/kernels.cpp APPEND PROPERTY COMPILE_DEFINITIONS NUMREC_CPU_DISPATCH)
+endif()

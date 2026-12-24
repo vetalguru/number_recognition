@@ -3,45 +3,43 @@
 #ifndef LIB_INCLUDE_NEURON_HPP_
 #define LIB_INCLUDE_NEURON_HPP_
 
+#include <cstddef>
 #include <vector>
 
 class Neuron {
  public:
     enum class ActivationFunction {
         SIGMOID,
-        RELU
+        RELU,
+        LINEAR
     };
 
- public:
-    Neuron(int aNumInputs, ActivationFunction aFunction);
+    Neuron(std::size_t aNumInputs, ActivationFunction aFunction);
 
     double bias() const noexcept;
     void setBias(double aBias) noexcept;
 
-    double weight(size_t aIndex) const noexcept;
-    void setWeight(size_t aIndex, double aValue) noexcept;
+    // Reading or writing past the last weight is a no-op that returns 0
+    double weight(std::size_t aIndex) const noexcept;
+    void setWeight(std::size_t aIndex, double aValue) noexcept;
     std::vector<double>& weights() noexcept;
     const std::vector<double>& cweights() const noexcept;
 
-    double output(const std::vector<double>& aInput) const noexcept;
-    void updateWeights(const std::vector<double>& aInputs,
-        double aLearningRate, double delta) noexcept;
+    ActivationFunction function() const noexcept;
+
+    // Throws std::invalid_argument if the input size is not the weights size
+    double output(const std::vector<double>& aInput) const;
 
     double activate(double aValue) const noexcept;
-    double activateDerivative(double aValue) const noexcept;
 
- private:
-    double sigmoid(double aValue) const noexcept;
-    double sigmoidDerivative(double aValue) const noexcept;
-
-    double relu(double aValue) const noexcept;
-    double reluDerivative(double aValue) const noexcept;
-
-    double sum(const std::vector<double>& aInputs) const noexcept;
+    // Derivative of the activation function at the point where the function
+    // returned aOutput. It takes the result of activate(), not its argument:
+    // the training has only the outputs at hand.
+    double derivativeFromOutput(double aOutput) const noexcept;
 
  private:
     std::vector<double> m_weights;
-    double m_bias;
+    double m_bias = 0.0;
     ActivationFunction m_function;
 };
 

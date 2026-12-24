@@ -3,10 +3,13 @@
 #ifndef GUI_INCLUDE_MAINWINDOW_HPP_
 #define GUI_INCLUDE_MAINWINDOW_HPP_
 
+#include <QGroupBox>
 #include <QMainWindow>
 #include <QProgressBar>
-#include <QPushButton>
 #include <QString>
+
+#include <array>
+#include <optional>
 
 #include "include/perceptron.hpp"
 
@@ -17,7 +20,10 @@ class MainWindow final : public QMainWindow {
 
  public:
     explicit MainWindow(QWidget *parent = nullptr);
-    virtual ~MainWindow() {}
+
+    // Throws std::runtime_error if the file is not a model for MNIST images.
+    // The current model stays then.
+    void openModel(const QString& aFileName);
 
  private slots:
     // Main menu
@@ -30,18 +36,16 @@ class MainWindow final : public QMainWindow {
     void onClearButtonClick();
 
  private:
-    bool loadModelFromJson(const QString& aFileName,
-                           // NOLINTNEXTLINE(runtime/references)
-                           Perceptron& aNetwork) const;
+    QWidget *createDrawBox();
+    QWidget *createResultBox();
+    void createMenu();
 
- private:
     static constexpr int kNumberClasses = 10;  // numbers from 0 to 9
-    QProgressBar *m_progressBars[kNumberClasses] = {};
+    std::array<QProgressBar *, kNumberClasses> m_progressBars{};
     DrawWidget *m_drawWidget = nullptr;
-    QPushButton *m_recButton = nullptr;
-    QPushButton *m_clearButton = nullptr;
+    QGroupBox *m_resultBox = nullptr;
 
-    QString m_modelFileName;
+    std::optional<Perceptron> m_network;
 };
 
 #endif  // GUI_INCLUDE_MAINWINDOW_HPP_

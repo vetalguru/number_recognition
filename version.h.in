@@ -1,10 +1,8 @@
-// Copyright 2024 Vitalii Shkibtan
+// Copyright (c) 2024-2026 Vitalii Shkibtan. All rights reserved.
 
-#ifndef VERSION_H
-#define VERSION_H
+#ifndef VERSION_H_
+#define VERSION_H_
 
-#define VERSION_MAJOR @VERSION_MAJOR@
-#define VERSION_MINOR @VERSION_MINOR@
-#define VERSION_BUILD "@VERSION_BUILD@"
+#define NUMREC_VERSION "@PROJECT_VERSION@+@VERSION_BUILD@"
 
-#endif // VERSION_H
+#endif  // VERSION_H_

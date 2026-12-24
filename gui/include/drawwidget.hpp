@@ -3,24 +3,21 @@
 #ifndef GUI_INCLUDE_DRAWWIDGET_HPP_
 #define GUI_INCLUDE_DRAWWIDGET_HPP_
 
-#include <QWidget>
 #include <QImage>
-#include <QPoint>
-#include <QPaintEvent>
 #include <QMouseEvent>
-#include <QString>
+#include <QPaintEvent>
+#include <QPoint>
+#include <QWidget>
 
-#include <vector>
+#include "include/digitimage.hpp"
 
 class DrawWidget final : public QWidget {
     Q_OBJECT
 
  public:
     explicit DrawWidget(QWidget *parent = nullptr);
-    virtual ~DrawWidget() {}
 
-    // NOLINTNEXTLINE(runtime/references)
-    void getMnistCsvValues(std::vector<double>& aOutput) const;
+    DigitDrawing drawing() const;
 
  public slots:
     void clear();
@@ -31,6 +28,8 @@ class DrawWidget final : public QWidget {
     void mouseMoveEvent(QMouseEvent *event) override;
 
  private:
+    void drawTo(const QPoint& aPoint);
+
     QImage m_image;
     QPoint m_lastPoint;
 };

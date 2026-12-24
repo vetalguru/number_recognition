@@ -3,14 +3,14 @@
 #include "include/neuron.hpp"
 
 #include <algorithm>
-#include <complex>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
+#include "include/kernels.hpp"
 
-Neuron::Neuron(int aInputs, ActivationFunction aFunction)
-    : m_weights(aInputs, 0.0)
-    , m_bias(0.0)
+Neuron::Neuron(std::size_t aNumInputs, ActivationFunction aFunction)
+    : m_weights(aNumInputs, 0.0)
     , m_function(aFunction) {
 }
 
@@ -22,20 +22,14 @@ void Neuron::setBias(double aBias) noexcept {
     m_bias = aBias;
 }
 
-double Neuron::weight(size_t aIndex) const noexcept {
-    if (aIndex >= m_weights.size()) {
-        return 0.0;
-    }
-
-    return m_weights[aIndex];
+double Neuron::weight(std::size_t aIndex) const noexcept {
+    return aIndex < m_weights.size() ? m_weights[aIndex] : 0.0;
 }
 
-void Neuron::setWeight(size_t aIndex, double aValue) noexcept {
-    if (aIndex >= m_weights.size()) {
-        return;
+void Neuron::setWeight(std::size_t aIndex, double aValue) noexcept {
+    if (aIndex < m_weights.size()) {
+        m_weights[aIndex] = aValue;
     }
-
-    m_weights[aIndex] = aValue;
 }
 
 std::vector<double>& Neuron::weights() noexcept {
@@ -46,83 +40,39 @@ const std::vector<double>& Neuron::cweights() const noexcept {
     return m_weights;
 }
 
-double Neuron::output(const std::vector<double>& aInput) const noexcept {
-    if (aInput.size() != m_weights.size()) {
-        return 0.0;
-    }
-    return activate(sum(aInput));
+Neuron::ActivationFunction Neuron::function() const noexcept {
+    return m_function;
 }
 
-void Neuron::updateWeights(const std::vector<double>& aInputs,
-    double aLearningRate, double delta) noexcept {
-    for (size_t i = 0; i < m_weights.size(); ++i) {
-        setWeight(i, weight(i) + aLearningRate * delta * (aInputs[i]));
+double Neuron::output(const std::vector<double>& aInput) const {
+    if (aInput.size() != m_weights.size()) {
+        throw std::invalid_argument("Neuron: wrong number of inputs");
     }
 
-    m_bias += aLearningRate * delta;
+    return activate(m_bias +
+        kernels::dot(m_weights.data(), aInput.data(), aInput.size()));
 }
 
 double Neuron::activate(double aValue) const noexcept {
-    double result;
-
-    switch (m_function) {
-        case ActivationFunction::SIGMOID: {
-            result = sigmoid(aValue);
-            break;
-        }
-        case ActivationFunction::RELU:
-        default: {
-            result = relu(aValue);
-            break;
-        }
-    }
-
-    return result;
-}
-
-double Neuron::sigmoid(double aValue) const noexcept {
-    return 1.0 / (1.0 + std::exp(-aValue));
-}
-
-double Neuron::relu(double aValue) const noexcept {
-    return std::max(0.0, aValue);
-}
-
-double Neuron::activateDerivative(double aValue) const noexcept {
-    double result;
-
     switch (m_function) {
         case ActivationFunction::SIGMOID:
-            result = sigmoidDerivative(aValue);
-            break;
+            return 1.0 / (1.0 + std::exp(-aValue));
         case ActivationFunction::RELU:
-        default: {
-            result = reluDerivative(aValue);
+            return std::max(0.0, aValue);
+        case ActivationFunction::LINEAR:
             break;
-        }
     }
-
-    return result;
+    return aValue;
 }
 
-double Neuron::sigmoidDerivative(double aValue) const noexcept {
-    const double sig = sigmoid(aValue);
-    return sig * (1 - sig);
-}
-
-double Neuron::reluDerivative(double aValue) const noexcept {
-    return (aValue > 0) ? 1.0 : 0.0;
-}
-
-double Neuron::sum(const std::vector<double>& aInputs) const noexcept {
-    double result = m_bias;
-    if (aInputs.size() != m_weights.size()) {
-        return 0.0;
+double Neuron::derivativeFromOutput(double aOutput) const noexcept {
+    switch (m_function) {
+        case ActivationFunction::SIGMOID:
+            return aOutput * (1.0 - aOutput);
+        case ActivationFunction::RELU:
+            return aOutput > 0.0 ? 1.0 : 0.0;
+        case ActivationFunction::LINEAR:
+            break;
     }
-
-    for (size_t i = 0; i < aInputs.size(); ++i) {
-        result += aInputs[i] * m_weights[i];
-    }
-
-    return result;
+    return 1.0;
 }
