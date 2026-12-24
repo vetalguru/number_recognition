@@ -6,58 +6,123 @@ on:
   pull_request:
     branches: [ "master" ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
-  BUILD_TYPE: Release
+  PACKAGES: >-
+    g++ cmake ninja-build libboost-program-options-dev libboost-json-dev
+    qt6-base-dev libgtest-dev
+  # The tests of the window need no display
+  QT_QPA_PLATFORM: offscreen
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
     - uses: actions/checkout@v4
+      with:
+        submodules: true
 
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
 
-    - name: Update apt-get
-      run: sudo apt-get update
+    - name: Install tools
+      run: |
+        sudo apt-get update
+        sudo apt-get install -yq $PACKAGES cppcheck clang-tidy shellcheck
+        pip install cpplint==2.0.2
 
-    - name: Update Git Submodules
-      run: git submodule update --init --recursive
+    - name: cpplint
+      run: cpplint --recursive .
 
-    - name: Install and run cpplint
-      run: pip install cpplint && cpplint --recursive --exclude=build .
-
-    - name: Install Cppcheck
-      run: sudo apt-get install -y cppcheck
-
-    - name: Run cppcheck
+    - name: cppcheck
       run: ./tools/run_cppcheck.sh
 
-    - name: Install GCC
-      run: sudo apt-get install -yq g++
+    - name: shellcheck
+      run: shellcheck tools/*.sh
 
-    - name: Install CMake
-      run: sudo apt-get install -yq cmake
+    - name: clang-tidy
+      run: |
+        cmake -S . -B build -G Ninja
+        cmake --build build
+        git ls-files '*.cpp' | xargs -P "$(nproc)" -n 2 clang-tidy --quiet -p build
 
-    - name: Boost
-      run: sudo apt-get install -yq
-        libboost-program-options-dev
-        libboost-json-dev
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: gcc
+        - name: clang
+          options: -DCMAKE_CXX_COMPILER=clang++
+        - name: address-sanitizer
+          options: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNUMREC_SANITIZE=address,undefined
+        # Qt is not built for the thread sanitizer, so without the window
+        - name: thread-sanitizer
+          options: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNUMREC_SANITIZE=thread -DNUMREC_BUILD_GUI=OFF
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
 
-    - name: Qt
-      run: sudo apt-get install -yq
-        qt6-base-dev
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install -yq $PACKAGES
 
-    - name: Configure CMake
-      run: cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+    - name: Configure
+      run: cmake -S . -B build -G Ninja -DCMAKE_COMPILE_WARNING_AS_ERROR=ON ${{ matrix.options }}
 
     - name: Build
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target all
-      env:
-        MAKEFLAGS: "-j3"
+      run: cmake --build build
 
-    - name: Tests
-      working-directory: ${{github.workspace}}/build/tests
-      run: ctest -C ${{env.BUILD_TYPE}} --output-on-failure || true
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install -yq $PACKAGES
+        pip install gcovr==8.9
+
+    - name: Build and test
+      run: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNUMREC_COVERAGE=ON
+        cmake --build build
+        ctest --test-dir build --output-on-failure
+
+    - name: Coverage
+      run: >-
+        gcovr --root . --filter lib/ --filter cmd/ --filter gui/
+        --exclude-throw-branches --print-summary --fail-under-line 93
+
+  # The one check to require before a merge
+  ci-ok:
+    if: always()
+    needs: [lint, test, coverage]
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check the results
+      run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true

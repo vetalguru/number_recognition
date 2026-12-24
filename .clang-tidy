@@ -1,0 +1,16 @@
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  modernize-use-override,
+  modernize-use-nullptr,
+  readability-container-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-narrowing-conversions,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(lib|cmd|gui|tests)/include/'
