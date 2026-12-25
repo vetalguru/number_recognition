@@ -9,8 +9,8 @@ learning libraries inside. It comes with the MNIST data set and two programs:
 - `numrec` trains models and checks them from the command line;
 - `numrecognition` is a window where you draw a digit and see the answer.
 
-With the default settings the network recognizes **98.17%** of the 10,000 MNIST
-test images. The training on all 60,000 images takes 37 seconds on a cloud
+With the default settings the network recognizes **98.31%** of the 10,000 MNIST
+test images. The training on all 60,000 images takes 10 seconds on a cloud
 machine with 4 virtual cores.
 
 ## Build
@@ -60,16 +60,64 @@ Training options:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--hidden-layers` | `256,128` | Sizes of the hidden layers |
+| `--config` | | JSON file with the settings, see below |
+| `--hidden-layers` | `256:relu,128:relu` | Size and activation function of each hidden layer |
+| `--activation` | `relu` | Function of the layers without their own one |
+| `--loss` | `cross-entropy` | `cross-entropy` with the softmax output or `squared-error` with the sigmoid one |
 | `--epochs` | `15` | Passes over the training data |
-| `--learning-rate` | `0.1` | Size of the training step |
+| `--learning-rate` | by the functions | Size of the training step |
 | `--batch-size` | `32` | Images in one training step |
-| `--activation` | `relu` | Activation of the hidden layers: `relu` or `sigmoid` |
 | `--seed` | `1` | First weights and the order of the images |
-| `--threads` | `0` | Number of threads, 0 is one for each CPU |
+| `--threads` | one for each CPU | Number of threads |
 
 The same seed gives the same model for any number of threads. On another type
 of CPU the last digits of the weights may differ.
+
+### Activation functions
+
+Each hidden layer has its own function:
+
+```sh
+--hidden-layers 256:tanh,128:softsign    # different functions
+--hidden-layers 256,128 --activation tanh  # the same one
+```
+
+| Name | Formula | Learning rate | MNIST test |
+| --- | --- | --- | --- |
+| `relu` | max(0, x) | 0.1 | 98.31% |
+| `logistic` or `sigmoid` | 1 / (1 + e<sup>-x</sup>) | 1.0 | 98.19% |
+| `tanh` | tanh(x) | 0.2 | 98.19% |
+| `softsign` | x / (1 + \|x\|) | 0.4 | 98.16% |
+| `hard-sigmoid` | x / 6 + 1/2, cut to 0..1 | 1.0 | 98.20% |
+
+The learning rate is the one the program takes if you don't set yours. For
+different functions it takes the smallest one. The accuracy is for two layers
+of 256 and 128 neurons and seed 1; another seed changes it by 0.1 - 0.2%.
+
+### Settings file
+
+The files in `configs` are examples:
+
+```json
+{
+  "network": {
+    "hidden": [
+      {"size": 256, "activation": "tanh"},
+      {"size": 128, "activation": "softsign"}
+    ],
+    "loss": "cross-entropy"
+  },
+  "training": {
+    "epochs": 15,
+    "learning_rate": 0.2,
+    "batch_size": 32,
+    "seed": 1
+  }
+}
+```
+
+All fields are optional. Options of the command line win over the file. A
+misspelled field is an error.
 
 The exit code is not 0 if anything goes wrong. The programs write their messages
 to the screen, and `numrec` also adds them to `recognition.log`.
@@ -79,7 +127,9 @@ from 0 (background) to 255 (ink). A header line is optional.
 
 ## Window
 
-1. Get a model: train it with `numrec` or with **Model > Learn model**.
+1. Get a model: train it with `numrec` or with **Model > Learn model**. There
+   you choose the layers, the activation function, the number of epochs and the
+   learning rate, or load them from a settings file.
 2. Open it with **File > Open model file...**.
 3. Draw a digit and press **Recognize**.
 
@@ -89,24 +139,36 @@ the canvas don't matter.
 
 ## How it works
 
-- The hidden layers use ReLU or the sigmoid. The output layer is softmax: ten
-  probabilities that add up to 1.
-- The training is stochastic gradient descent on small shuffled batches with the
-  cross-entropy loss.
-- The tests compare the gradients with numeric ones, for all the activation
-  functions.
-- The inner loops work on four vectors at a time and use AVX2 if the CPU has it.
-  Each thread updates its own neurons, so the result does not depend on the
-  number of threads.
+The training is stochastic gradient descent on small shuffled batches. The parts
+of the network don't know about each other's details:
+
+| Class | Job |
+| --- | --- |
+| `Activation` | One activation function. The network finds it by its name. |
+| `Loss` | Turns the last sums into answers and compares them with the right ones |
+| `DenseLayer` | Weights of one layer: sums, gradients and updates |
+| `Network` | Puts layers and functions together, gives answers |
+| `Trainer` | Epochs, order of the images, progress and cancelling |
+| `Config` | All the settings, from a file, the command line or the window |
+
+To add an activation function, write its formula and derivative in
+`lib/src/activation.cpp` and add it to the list there. The files, the command
+line, the window and the tests of the training pick it up by themselves.
+
+The tests compare each function, the answers and all the gradients with a simple
+version of the network in double precision. The inner loops work on four vectors
+at a time and use AVX2 if the CPU has it. Each thread updates its own neurons,
+so the result does not depend on the number of threads.
 
 | Directory | Contents |
 | --- | --- |
 | `lib` | The network, the CSV reader, model files, preparation of drawings |
 | `cmd` | `numrec` |
 | `gui` | `numrecognition` |
+| `configs` | Examples of settings |
 | `tests` | Tests, some of them train on real MNIST images |
 
-Model files are JSON. Files made by versions before 0.7 still load.
+Model files are JSON. Files of all older versions still load.
 
 ## License
 

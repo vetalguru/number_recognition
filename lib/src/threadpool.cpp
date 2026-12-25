@@ -3,16 +3,37 @@
 #include "include/threadpool.hpp"
 
 #include <algorithm>
+#include <chrono>  // NOLINT(build/c++11)
 #include <mutex>  // NOLINT(build/c++11)
 
 namespace {
-constexpr int kSpins = 4000;
+// The breaks between the loops of one training step are shorter than this
+constexpr std::chrono::microseconds kSpinTime{200};
+constexpr int kChecksBeforeYield = 1000;
+constexpr std::size_t kMinParallelWork = 50'000;
 
 unsigned threadCount(unsigned aRequested) {
     if (aRequested != 0) {
         return aRequested;
     }
     return std::max(1U, std::thread::hardware_concurrency());
+}
+
+// Waits without sleeping. Returns false if the condition is still not met
+// after kSpinTime.
+template <typename Condition>
+bool spin(const Condition& aCondition) {
+    const auto end = std::chrono::steady_clock::now() + kSpinTime;
+    do {
+        for (int i = 0; i < kChecksBeforeYield; ++i) {
+            if (aCondition()) {
+                return true;
+            }
+        }
+        // Lets the others work if there are more threads than CPUs
+        std::this_thread::yield();
+    } while (std::chrono::steady_clock::now() < end);
+    return aCondition();
 }
 }  // namespace
 
@@ -39,8 +60,9 @@ unsigned ThreadPool::size() const noexcept {
     return static_cast<unsigned>(m_threads.size()) + 1;
 }
 
-void ThreadPool::parallelFor(std::size_t aCount, const Body& aBody) {
-    if (m_threads.empty() || aCount < 2) {
+void ThreadPool::parallelFor(std::size_t aCount, std::size_t aWork,
+                             const Body& aBody) {
+    if (m_threads.empty() || aCount < 2 || aWork < kMinParallelWork) {
         aBody(0, aCount);
         return;
     }
@@ -56,21 +78,17 @@ void ThreadPool::parallelFor(std::size_t aCount, const Body& aBody) {
 
     runPart(0);
 
-    for (int spins = 0; m_running != 0; ++spins) {
-        if (spins > kSpins) {
-            std::this_thread::yield();
-        }
+    while (!spin([&] { return m_running == 0; })) {
     }
 }
 
 void ThreadPool::work(unsigned aIndex) {
     std::uint64_t done = 0;
     while (true) {
-        for (int i = 0; i < kSpins && m_job == done && !m_stop; ++i) {
-        }
-        if (m_job == done) {
+        const auto isWoken = [&] { return m_stop || m_job != done; };
+        if (!spin(isWoken)) {
             std::unique_lock<std::mutex> lock(m_mutex);
-            m_wakeUp.wait(lock, [&] { return m_stop || m_job != done; });
+            m_wakeUp.wait(lock, isWoken);
         }
         if (m_stop) {
             return;

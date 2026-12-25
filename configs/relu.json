@@ -1,0 +1,15 @@
+{
+  "network": {
+    "hidden": [
+      {"size": 256, "activation": "relu"},
+      {"size": 128, "activation": "relu"}
+    ],
+    "loss": "cross-entropy"
+  },
+  "training": {
+    "epochs": 15,
+    "learning_rate": 0.1,
+    "batch_size": 32,
+    "seed": 1
+  }
+}

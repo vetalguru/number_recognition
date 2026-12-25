@@ -4,10 +4,10 @@
 #define CMD_INCLUDE_APPLICATION_HPP_
 
 #include <string>
-#include <vector>
 
+#include "include/config.hpp"
 #include "include/mnistcsvdataset.hpp"
-#include "include/perceptron.hpp"
+#include "include/trainer.hpp"
 
 namespace boost {
 namespace program_options {
@@ -31,11 +31,8 @@ class Application {
 
     static std::string requiredValue(const po::variables_map& aVm,
                                      const std::string& aKey);
-    static TrainingOptions trainingOptions(const po::variables_map& aVm);
-    static Neuron::ActivationFunction parseActivation(const std::string& aName);
-    static std::vector<std::size_t> parseHiddenLayers(
-        const std::string& aInput);
-    static std::string join(const std::vector<std::size_t>& aValues);
+    // The settings from the file and then from the other options
+    static Config readConfig(const po::variables_map& aVm);
     static void checkLoaded(const MnistCsvDataSet& aDataSet,
                             const std::string& aFileName);
     static std::string percent(const Evaluation& aEvaluation);

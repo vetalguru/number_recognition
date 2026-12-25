@@ -4,47 +4,38 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QStringList>
 #include <QVBoxLayout>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
+#include "include/activation.hpp"
 #include "include/mnistcsvdataset.hpp"
 #include "include/modelfile.hpp"
-#include "include/perceptron.hpp"
+#include "include/network.hpp"
+#include "include/trainer.hpp"
 
 namespace {
 constexpr char kCancelled[] = "Training is cancelled";
 constexpr int kEditWidth = 300;
+constexpr int kLearningRateDecimals = 4;
 }  // namespace
 
 MnistLearningForm::MnistLearningForm(QWidget *parent)
     : QDialog(parent) {
     setWindowTitle("Learn model");
 
-    m_trainFileEdit = new QLineEdit();
-    m_trainFileEdit->setMinimumWidth(kEditWidth);
-    m_outputFileEdit = new QLineEdit();
-    auto *trainFileButton = new QPushButton("File...");
-    auto *outputFileButton = new QPushButton("File...");
-
-    auto *inputBox = new QGroupBox();
-    auto *inputLayout = new QGridLayout(inputBox);
-    inputLayout->addWidget(new QLabel("Train file: "), 0, 0, Qt::AlignRight);
-    inputLayout->addWidget(m_trainFileEdit, 0, 1);
-    inputLayout->addWidget(trainFileButton, 0, 2);
-    inputLayout->addWidget(new QLabel("Output file: "), 1, 0, Qt::AlignRight);
-    inputLayout->addWidget(m_outputFileEdit, 1, 1);
-    inputLayout->addWidget(outputFileButton, 1, 2);
-
     m_progressBar = new QProgressBar();
-    m_progressBar->setRange(0, TrainingOptions().epochs);
     m_progressBar->setValue(0);
     m_statusLabel = new QLabel();
 
@@ -56,15 +47,12 @@ MnistLearningForm::MnistLearningForm(QWidget *parent)
     buttonsLayout->addWidget(m_closeButton);
 
     auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->addWidget(inputBox);
+    mainLayout->addWidget(createFilesBox());
+    mainLayout->addWidget(createSettingsBox());
     mainLayout->addWidget(m_progressBar);
     mainLayout->addWidget(m_statusLabel);
     mainLayout->addLayout(buttonsLayout);
 
-    connect(trainFileButton, &QPushButton::clicked,
-            this, &MnistLearningForm::onTrainFileButtonClick);
-    connect(outputFileButton, &QPushButton::clicked,
-            this, &MnistLearningForm::onOutputFileButtonClick);
     connect(m_trainFileEdit, &QLineEdit::textChanged,
             this, &MnistLearningForm::updateButtons);
     connect(m_outputFileEdit, &QLineEdit::textChanged,
@@ -75,7 +63,62 @@ MnistLearningForm::MnistLearningForm(QWidget *parent)
             this, &MnistLearningForm::onCloseButtonClick);
     connect(&m_watcher, &QFutureWatcher<QString>::finished,
             this, &MnistLearningForm::onFinished);
+    setConfig(Config());
     updateButtons();
+}
+
+QWidget *MnistLearningForm::createFilesBox() {
+    m_trainFileEdit = new QLineEdit();
+    m_trainFileEdit->setMinimumWidth(kEditWidth);
+    m_outputFileEdit = new QLineEdit();
+    auto *trainFileButton = new QPushButton("File...");
+    auto *outputFileButton = new QPushButton("File...");
+
+    auto *box = new QGroupBox();
+    auto *layout = new QGridLayout(box);
+    layout->addWidget(new QLabel("Train file: "), 0, 0, Qt::AlignRight);
+    layout->addWidget(m_trainFileEdit, 0, 1);
+    layout->addWidget(trainFileButton, 0, 2);
+    layout->addWidget(new QLabel("Output file: "), 1, 0, Qt::AlignRight);
+    layout->addWidget(m_outputFileEdit, 1, 1);
+    layout->addWidget(outputFileButton, 1, 2);
+
+    connect(trainFileButton, &QPushButton::clicked,
+            this, &MnistLearningForm::onTrainFileButtonClick);
+    connect(outputFileButton, &QPushButton::clicked,
+            this, &MnistLearningForm::onOutputFileButtonClick);
+    return box;
+}
+
+QWidget *MnistLearningForm::createSettingsBox() {
+    m_layersEdit = new QLineEdit();
+    m_layersEdit->setToolTip("Sizes separated by commas. A layer can have its "
+                             "own function: 256:tanh,128:softsign");
+    m_activationBox = new QComboBox();
+    m_activationBox->setToolTip("For the layers without their own function");
+    for (const std::string& name : activationNames()) {
+        m_activationBox->addItem(QString::fromStdString(name));
+    }
+    m_epochsBox = new QSpinBox();
+    m_epochsBox->setRange(1, kMaxEpochs);
+    m_learningRateBox = new QDoubleSpinBox();
+    m_learningRateBox->setDecimals(kLearningRateDecimals);
+    m_learningRateBox->setRange(0.0, kMaxLearningRate);
+    m_learningRateBox->setSingleStep(0.1);
+    m_learningRateBox->setSpecialValueText("Auto");
+    auto *configButton = new QPushButton("Load settings...");
+
+    m_settingsBox = new QGroupBox();
+    auto *layout = new QFormLayout(m_settingsBox);
+    layout->addRow("Hidden layers: ", m_layersEdit);
+    layout->addRow("Activation: ", m_activationBox);
+    layout->addRow("Epochs: ", m_epochsBox);
+    layout->addRow("Learning rate: ", m_learningRateBox);
+    layout->addRow(configButton);
+
+    connect(configButton, &QPushButton::clicked,
+            this, &MnistLearningForm::onConfigButtonClick);
+    return m_settingsBox;
 }
 
 MnistLearningForm::~MnistLearningForm() {
@@ -88,6 +131,38 @@ void MnistLearningForm::setFiles(const QString& aTrainFile,
                                  const QString& aOutputFile) {
     m_trainFileEdit->setText(aTrainFile);
     m_outputFileEdit->setText(aOutputFile);
+}
+
+void MnistLearningForm::setConfig(const Config& aConfig) {
+    m_config = aConfig;
+    const std::vector<LayerConfig>& layers = aConfig.network.hidden;
+    const std::string common =
+        layers.empty() ? LayerConfig().activation : layers.front().activation;
+    const bool isCommon = std::all_of(layers.begin(), layers.end(),
+        [&](const LayerConfig& aLayer) { return aLayer.activation == common; });
+
+    QStringList items;
+    for (const LayerConfig& layer : layers) {
+        items << QString::fromStdString(isCommon ? std::to_string(layer.size)
+                                                 : toString({layer}));
+    }
+    m_layersEdit->setText(items.join(","));
+    m_activationBox->setCurrentText(findActivation(common).name());
+    m_epochsBox->setValue(aConfig.training.epochs);
+    m_learningRateBox->setValue(aConfig.training.learningRate);
+}
+
+Config MnistLearningForm::config() const {
+    Config result = m_config;
+    result.network.hidden.clear();
+    if (!m_layersEdit->text().isEmpty()) {
+        result.network.hidden =
+            parseLayers(m_layersEdit->text().remove(' ').toStdString(),
+                        m_activationBox->currentText().toStdString());
+    }
+    result.training.epochs = m_epochsBox->value();
+    result.training.learningRate = m_learningRateBox->value();
+    return result;
 }
 
 bool MnistLearningForm::isTraining() const {
@@ -117,10 +192,24 @@ void MnistLearningForm::onOutputFileButtonClick() {
     m_outputFileEdit->setText(path);
 }
 
+void MnistLearningForm::onConfigButtonClick() {
+    const QString path = QFileDialog::getOpenFileName(this,
+        "Open settings", QString(), "JSON file (*.json)");
+    if (path.isEmpty()) {
+        return;
+    }
+    try {
+        setConfig(loadConfig(path.toStdString()));
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, "Unable to load settings", e.what());
+    }
+}
+
 void MnistLearningForm::updateButtons() {
     const bool isRunning = isTraining();
     m_trainFileEdit->setEnabled(!isRunning);
     m_outputFileEdit->setEnabled(!isRunning);
+    m_settingsBox->setEnabled(!isRunning);
     m_trainButton->setEnabled(!isRunning &&
                               !m_trainFileEdit->text().isEmpty() &&
                               !m_outputFileEdit->text().isEmpty());
@@ -150,13 +239,21 @@ void MnistLearningForm::startTraining() {
     if (isTraining()) {
         return;
     }
+    Config settings;
+    try {
+        settings = config();
+    } catch (const std::invalid_argument& e) {
+        m_statusLabel->setText(e.what());
+        return;
+    }
     m_isCancelled = false;
+    m_progressBar->setRange(0, settings.training.epochs);
     m_progressBar->setValue(0);
     m_statusLabel->setText("Training...");
     m_watcher.setFuture(QtConcurrent::run(
         [this, trainFile = m_trainFileEdit->text(),
-         outputFile = m_outputFileEdit->text()] {
-            return train(trainFile, outputFile);
+         outputFile = m_outputFileEdit->text(), settings] {
+            return train(trainFile, outputFile, settings);
         }));
     updateButtons();
 }
@@ -172,7 +269,8 @@ void MnistLearningForm::done(int aResult) {
 }
 
 QString MnistLearningForm::train(const QString& aTrainFile,
-                                 const QString& aOutputFile) {
+                                 const QString& aOutputFile,
+                                 const Config& aConfig) {
     try {
         const MnistCsvDataSet trainSet(aTrainFile.toStdString());
         if (!trainSet.isLoaded()) {
@@ -180,27 +278,22 @@ QString MnistLearningForm::train(const QString& aTrainFile,
                    QString::fromStdString(trainSet.error());
         }
 
-        std::vector<std::size_t> layers{MnistCsvDataSet::kMnistImageSize};
-        layers.insert(layers.end(), kDefaultHiddenLayers.begin(),
-                      kDefaultHiddenLayers.end());
-        layers.push_back(MnistCsvDataSet::kMnistNumClasses);
-        Perceptron network(layers);
-
-        TrainingOptions options;
-        options.isCancelled = [this] { return m_isCancelled.load(); };
-        options.onEpoch = [this](const EpochReport& aReport) {
+        Network network(aConfig.network, aConfig.training.seed);
+        Trainer trainer(aConfig.training);
+        trainer.setIsCancelled([this] { return m_isCancelled.load(); });
+        trainer.setOnEpoch([this](const EpochReport& aReport) {
             QMetaObject::invokeMethod(this, [this, aReport] {
                 showProgress(aReport.epoch, aReport.epochs, aReport.loss);
             }, Qt::QueuedConnection);
-        };
+        });
 
-        switch (network.train(trainSet.samples(), options)) {
+        switch (trainer.train(&network, trainSet.samples())) {
             case TrainingResult::COMPLETED:
                 break;
             case TrainingResult::CANCELLED:
                 return kCancelled;
             case TrainingResult::DIVERGED:
-                return "Training failed: the weights overflowed";
+                return "Training failed: try a lower learning rate";
         }
         modelfile::save(aOutputFile.toStdString(), network);
     } catch (const std::exception& e) {

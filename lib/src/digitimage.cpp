@@ -83,7 +83,7 @@ std::size_t offset(double aCenter, std::size_t aSize) {
 }
 }  // namespace
 
-std::vector<double> toMnistInput(const DigitDrawing& aDrawing) {
+std::vector<float> toMnistInput(const DigitDrawing& aDrawing) {
     if (aDrawing.ink.size() != aDrawing.width * aDrawing.height) {
         throw std::invalid_argument("Wrong size of the drawing");
     }
@@ -102,7 +102,7 @@ std::vector<double> toMnistInput(const DigitDrawing& aDrawing) {
     const double cellHeight =
         static_cast<double>(box.height) / static_cast<double>(height);
 
-    std::vector<double> digit(width * height);
+    std::vector<float> digit(width * height);
     double sum = 0.0;
     double sumX = 0.0;
     double sumY = 0.0;
@@ -114,7 +114,7 @@ std::vector<double> toMnistInput(const DigitDrawing& aDrawing) {
                 static_cast<double>(box.left) + column * cellWidth,
                 static_cast<double>(box.top) + row * cellHeight,
                 cellWidth, cellHeight);
-            digit[y * width + x] = ink / kMaxInk;
+            digit[y * width + x] = static_cast<float>(ink / kMaxInk);
             sum += ink;
             sumX += ink * (column + 0.5);
             sumY += ink * (row + 0.5);
@@ -123,7 +123,7 @@ std::vector<double> toMnistInput(const DigitDrawing& aDrawing) {
 
     const std::size_t left = offset(sumX / sum, width);
     const std::size_t top = offset(sumY / sum, height);
-    std::vector<double> result(kFieldSize * kFieldSize, 0.0);
+    std::vector<float> result(kFieldSize * kFieldSize, 0.0F);
     for (std::size_t y = 0; y < height; ++y) {
         std::copy_n(digit.begin() + static_cast<std::ptrdiff_t>(y * width),
                     width,

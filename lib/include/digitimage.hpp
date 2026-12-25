@@ -19,6 +19,6 @@ struct DigitDrawing {
 // its center of mass in the middle. Without it the network sees digits of
 // unfamiliar size in unfamiliar places. Returns an empty vector if nothing is
 // drawn. Throws std::invalid_argument if the sizes don't match.
-std::vector<double> toMnistInput(const DigitDrawing& aDrawing);
+std::vector<float> toMnistInput(const DigitDrawing& aDrawing);
 
 #endif  // LIB_INCLUDE_DIGITIMAGE_HPP_

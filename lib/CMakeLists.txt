@@ -4,13 +4,17 @@ find_package(Boost 1.74.0 REQUIRED COMPONENTS json)
 find_package(Threads REQUIRED)
 
 add_library(${LIB_RECOGNITION_NAME}
+    src/activation.cpp
+    src/config.cpp
+    src/denselayer.cpp
     src/digitimage.cpp
     src/kernels.cpp
+    src/loss.cpp
     src/mnistcsvdataset.cpp
     src/modelfile.cpp
-    src/neuron.cpp
-    src/perceptron.cpp
+    src/network.cpp
     src/threadpool.cpp
+    src/trainer.cpp
 )
 
 # The sources include "include/<name>.hpp"

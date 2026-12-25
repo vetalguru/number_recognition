@@ -12,8 +12,8 @@
 namespace kernels {
 
 NUMREC_KERNEL
-double dot(const double* aX, const double* aY, std::size_t aSize) noexcept {
-    double sum = 0.0;
+float dot(const float* aX, const float* aY, std::size_t aSize) noexcept {
+    float sum = 0.0F;
 #pragma omp simd reduction(+:sum)
     for (std::size_t i = 0; i < aSize; ++i) {
         sum += aX[i] * aY[i];
@@ -22,15 +22,15 @@ double dot(const double* aX, const double* aY, std::size_t aSize) noexcept {
 }
 
 NUMREC_KERNEL
-Quad dot4(const double* aX, const QuadPtr& aY, std::size_t aSize) noexcept {
-    const double* y0 = aY[0];
-    const double* y1 = aY[1];
-    const double* y2 = aY[2];
-    const double* y3 = aY[3];
-    double s0 = 0.0;
-    double s1 = 0.0;
-    double s2 = 0.0;
-    double s3 = 0.0;
+Quad dot4(const float* aX, const QuadPtr& aY, std::size_t aSize) noexcept {
+    const float* y0 = aY[0];
+    const float* y1 = aY[1];
+    const float* y2 = aY[2];
+    const float* y3 = aY[3];
+    float s0 = 0.0F;
+    float s1 = 0.0F;
+    float s2 = 0.0F;
+    float s3 = 0.0F;
 #pragma omp simd reduction(+:s0, s1, s2, s3)
     for (std::size_t i = 0; i < aSize; ++i) {
         s0 += aX[i] * y0[i];
@@ -42,7 +42,7 @@ Quad dot4(const double* aX, const QuadPtr& aY, std::size_t aSize) noexcept {
 }
 
 NUMREC_KERNEL
-void add(double* aY, double aFactor, const double* aX,
+void add(float* aY, float aFactor, const float* aX,
          std::size_t aSize) noexcept {
 #pragma omp simd
     for (std::size_t i = 0; i < aSize; ++i) {
@@ -51,16 +51,16 @@ void add(double* aY, double aFactor, const double* aX,
 }
 
 NUMREC_KERNEL
-void add4(double* aY, const Quad& aFactors, const QuadPtr& aX,
+void add4(float* aY, const Quad& aFactors, const QuadPtr& aX,
           std::size_t aSize) noexcept {
-    const double* x0 = aX[0];
-    const double* x1 = aX[1];
-    const double* x2 = aX[2];
-    const double* x3 = aX[3];
-    const double f0 = aFactors[0];
-    const double f1 = aFactors[1];
-    const double f2 = aFactors[2];
-    const double f3 = aFactors[3];
+    const float* x0 = aX[0];
+    const float* x1 = aX[1];
+    const float* x2 = aX[2];
+    const float* x3 = aX[3];
+    const float f0 = aFactors[0];
+    const float f1 = aFactors[1];
+    const float f2 = aFactors[2];
+    const float f3 = aFactors[3];
 #pragma omp simd
     for (std::size_t i = 0; i < aSize; ++i) {
         aY[i] += f0 * x0[i] + f1 * x1[i] + f2 * x2[i] + f3 * x3[i];

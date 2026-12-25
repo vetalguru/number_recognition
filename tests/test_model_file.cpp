@@ -13,26 +13,33 @@
 class ModelFileTest : public TempDirTest {};
 
 TEST_F(ModelFileTest, KeepsTheNetwork) {
-    using Function = Neuron::ActivationFunction;
-    using Output = Perceptron::Output;
-    const std::vector<double> input{0.3, -0.7, 0.9};
-    for (const auto hidden : {Function::SIGMOID, Function::RELU}) {
-        for (const auto output : {Output::SIGMOID, Output::SOFTMAX}) {
-            const Perceptron network({3, 5, 4, 2}, hidden, output, 3);
+    for (const std::string& loss : lossNames()) {
+        NetworkConfig config;
+        config.inputs = 3;
+        config.hidden = {{5, "softsign"}, {4, "hard-sigmoid"}};
+        config.outputs = 2;
+        config.loss = loss;
+        const Network network(config, 3);
 
-            modelfile::save(path("model.json"), network);
-            const Perceptron loaded = modelfile::load(path("model.json"));
+        modelfile::save(path("model.json"), network);
+        const Network loaded = modelfile::load(path("model.json"));
 
-            EXPECT_EQ(loaded.architecture(), network.architecture());
-            EXPECT_EQ(loaded.hiddenFunction(), hidden);
-            EXPECT_EQ(loaded.output(), output);
-            const auto expected = network.predict(input);
-            const auto actual = loaded.predict(input);
-            for (std::size_t i = 0; i < expected.size(); ++i) {
-                EXPECT_NEAR(actual[i], expected[i], 1e-14);
-            }
-        }
+        EXPECT_EQ(toString(loaded.config().hidden),
+                  toString(config.hidden));
+        EXPECT_EQ(loaded.config().loss, loss);
+        const std::vector<float> input{0.3F, -0.7F, 0.9F};
+        EXPECT_EQ(loaded.predict(input), network.predict(input));
     }
+}
+
+TEST_F(ModelFileTest, KeepsNetworkWithoutHiddenLayers) {
+    NetworkConfig config;
+    config.hidden.clear();
+
+    modelfile::save(path("model.json"), Network(config));
+
+    EXPECT_TRUE(
+        modelfile::load(path("model.json")).config().hidden.empty());
 }
 
 // Versions up to 0.6 didn't write the activation, it was always the sigmoid
@@ -41,24 +48,45 @@ TEST_F(ModelFileTest, LoadsOldFiles) {
         {"neurons":[{"bias":0.5E0,"weights":[1E0,-2E0]}]},
         {"neurons":[{"bias":-1E0,"weights":[3E0]}]}]})");
 
-    const Perceptron network = modelfile::load(file);
+    const Network network = modelfile::load(file);
 
     const auto sigmoid = [](double x) { return 1.0 / (1.0 + std::exp(-x)); };
-    EXPECT_NEAR(network.predict({0.4, 0.1})[0],
-                sigmoid(-1.0 + 3.0 * sigmoid(0.5 + 0.4 - 0.2)), 1e-15);
+    EXPECT_NEAR(network.predict({0.4F, 0.1F})[0],
+                sigmoid(-1.0 + 3.0 * sigmoid(0.5 + 0.4 - 0.2)), 1e-6);
+    EXPECT_EQ(network.config().loss, "squared-error");
+}
+
+// Version 0.7 wrote one function for all hidden layers
+TEST_F(ModelFileTest, LoadsFilesOfVersion07) {
+    const auto load = [this](const std::string& aFunctions) {
+        const auto file = write("old.json", R"({"architecture":[1,1,1,1],
+            "activation":)" + aFunctions + R"(,"layers":[
+            {"neurons":[{"bias":1,"weights":[1]}]},
+            {"neurons":[{"bias":1,"weights":[1]}]},
+            {"neurons":[{"bias":1,"weights":[1]}]}]})");
+        return modelfile::load(file).config();
+    };
+
+    const auto relu = load(R"({"hidden":"relu","output":"softmax"})");
+    EXPECT_EQ(toString(relu.hidden), "1:relu,1:relu");
+    EXPECT_EQ(relu.loss, "cross-entropy");
+    const auto sigmoid = load(R"({"hidden":"sigmoid","output":"sigmoid"})");
+    EXPECT_EQ(toString(sigmoid.hidden), "1:logistic,1:logistic");
+    EXPECT_EQ(sigmoid.loss, "squared-error");
 }
 
 TEST_F(ModelFileTest, ReportsMissingFiles) {
     EXPECT_THROW(modelfile::load(path("missing.json")), std::runtime_error);
     EXPECT_THROW(modelfile::save(path("missing/model.json"),
-                                 Perceptron({1, 1})), std::runtime_error);
+                                 Network(NetworkConfig())),
+                 std::runtime_error);
 }
 
 TEST_F(ModelFileTest, ReportsFullDisk) {
     if (!std::filesystem::exists("/dev/full")) {
         GTEST_SKIP() << "There is no /dev/full";
     }
-    EXPECT_THROW(modelfile::save("/dev/full", Perceptron({1, 1})),
+    EXPECT_THROW(modelfile::save("/dev/full", Network(NetworkConfig())),
                  std::runtime_error);
 }
 
@@ -98,8 +126,16 @@ INSTANTIATE_TEST_SUITE_P(Texts, WrongModelFileTest, ::testing::Values(
         {"neurons":[{"bias":1e999,"weights":[1]}]}]})",
     R"({"architecture":[1,1],"activation":{"hidden":"relu"},
         "layers":[{"neurons":[{"bias":0,"weights":[1]}]}]})",
-    R"({"architecture":[1,1],"activation":{"hidden":"tanh",
-        "output":"softmax"},
+    R"({"architecture":[1,1],"activation":{"hidden":"relu",
+        "output":"tanh"},
         "layers":[{"neurons":[{"bias":0,"weights":[1]}]}]})",
+    R"({"architecture":[1,1],"activations":["relu"],"loss":"cross-entropy",
+        "layers":[{"neurons":[{"bias":0,"weights":[1]}]}]})",
+    R"({"architecture":[1,1],"activations":[],"loss":"none",
+        "layers":[{"neurons":[{"bias":0,"weights":[1]}]}]})",
+    R"({"architecture":[1,1,1],"activations":["step"],
+        "loss":"cross-entropy",
+        "layers":[{"neurons":[{"bias":0,"weights":[1]}]},
+                  {"neurons":[{"bias":0,"weights":[1]}]}]})",
     R"({"architecture":[1,1],"activation":{"hidden":"relu","output":1},
         "layers":[{"neurons":[{"bias":0,"weights":[1]}]}]})"));
