@@ -25,7 +25,7 @@ void fill(DigitDrawing* aDrawing, std::size_t aLeft, std::size_t aTop,
 }
 
 // True if exactly the given rectangle is filled
-void expectRectangle(const std::vector<double>& aImage, std::size_t aLeft,
+void expectRectangle(const std::vector<float>& aImage, std::size_t aLeft,
                      std::size_t aTop, std::size_t aWidth,
                      std::size_t aHeight) {
     ASSERT_EQ(aImage.size(), kSize * kSize);
@@ -33,7 +33,7 @@ void expectRectangle(const std::vector<double>& aImage, std::size_t aLeft,
         for (std::size_t x = 0; x < kSize; ++x) {
             const bool isInside = x >= aLeft && x < aLeft + aWidth &&
                                   y >= aTop && y < aTop + aHeight;
-            ASSERT_NEAR(aImage[y * kSize + x], isInside ? 1.0 : 0.0, 1e-12)
+            ASSERT_NEAR(aImage[y * kSize + x], isInside ? 1.0 : 0.0, 1e-6)
                 << "at " << x << ", " << y;
         }
     }
@@ -76,7 +76,7 @@ TEST(DigitImageTest, ThinLineDoesNotDisappear) {
 
     const auto image = toMnistInput(drawing);
 
-    EXPECT_NEAR(std::accumulate(image.begin(), image.end(), 0.0), 20.0, 1e-9);
+    EXPECT_NEAR(std::accumulate(image.begin(), image.end(), 0.0), 20.0, 1e-5);
 }
 
 TEST(DigitImageTest, PlaceDoesNotMatter) {
@@ -92,7 +92,7 @@ TEST(DigitImageTest, PlaceDoesNotMatter) {
 
     ASSERT_EQ(actual.size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
-        ASSERT_NEAR(actual[i], expected[i], 1e-9);
+        ASSERT_NEAR(actual[i], expected[i], 1e-5);
     }
 }
 

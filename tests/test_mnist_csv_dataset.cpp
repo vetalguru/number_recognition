@@ -296,12 +296,12 @@ TEST_F(MnistCsvDataSetFileTest, Samples) {
     EXPECT_EQ(dataset.samples(1).count, 1U);
     EXPECT_EQ(dataset.samples(5).count, 2U);
 
-    std::vector<double> input(samples.inputSize, -1.0);
-    std::vector<double> target(samples.targetSize, -1.0);
+    std::vector<float> input(samples.inputSize, -1.0F);
+    std::vector<float> target(samples.targetSize, -1.0F);
     samples.read(1, input.data(), target.data());
 
-    EXPECT_DOUBLE_EQ(input[0], 0.2);
-    EXPECT_DOUBLE_EQ(input[1], 0.0);
-    EXPECT_EQ(target, (std::vector<double>{0, 0, 0, 0, 0, 0, 0, 0, 0, 1}));
+    EXPECT_FLOAT_EQ(input[0], 0.2F);
+    EXPECT_FLOAT_EQ(input[1], 0.0F);
+    EXPECT_EQ(target, (std::vector<float>{0, 0, 0, 0, 0, 0, 0, 0, 0, 1}));
     EXPECT_EQ(MnistCsvDataSet::normalize(dataset[1].second), input);
 }

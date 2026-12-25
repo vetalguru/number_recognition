@@ -2,13 +2,14 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "include/digitimage.hpp"
 #include "include/mnistcsvdataset.hpp"
-#include "include/perceptron.hpp"
+#include "include/trainer.hpp"
 
 namespace {
 constexpr std::size_t kTrainCount = 10'000;
@@ -31,7 +32,7 @@ DigitDrawing draw(const MnistCsvDataSet::Image_t& aImage, std::size_t aScale,
     return result;
 }
 
-// The network that all the tests share
+// The networks that all the tests share, one for each activation function
 class MnistTrainingTest : public ::testing::Test {
  protected:
     static void SetUpTestSuite() {
@@ -40,17 +41,21 @@ class MnistTrainingTest : public ::testing::Test {
         ASSERT_TRUE(trainSet.isLoaded()) << trainSet.error();
         ASSERT_EQ(trainSet.size(), 60'000U);
 
-        TrainingOptions options;
-        options.epochs = 3;
-        s_network = new Perceptron({MnistCsvDataSet::kMnistImageSize, 64,
-                                    MnistCsvDataSet::kMnistNumClasses});
-        ASSERT_EQ(s_network->train(trainSet.samples(kTrainCount), options),
-                  TrainingResult::COMPLETED);
+        for (const std::string& name : activationNames()) {
+            NetworkConfig config;
+            config.hidden = {{64, name}};
+            TrainingConfig training;
+            training.epochs = 3;
+            Network network(config);
+            ASSERT_EQ(Trainer(training).train(&network,
+                                              trainSet.samples(kTrainCount)),
+                      TrainingResult::COMPLETED);
+            s_networks.emplace(name, std::move(network));
+        }
     }
 
     static void TearDownTestSuite() {
-        delete s_network;
-        s_network = nullptr;
+        s_networks.clear();
     }
 
     MnistTrainingTest()
@@ -64,14 +69,14 @@ class MnistTrainingTest : public ::testing::Test {
         for (std::size_t i = 0; i < result.count; ++i) {
             const auto& [label, image] = m_testSet[i];
             const auto input = toMnistInput(draw(image, aScale, aLeft, aTop));
-            if (indexOfMax(s_network->predict(input)) == label) {
+            if (indexOfMax(s_networks.at("relu").predict(input)) == label) {
                 ++result.correct;
             }
         }
         return result.accuracy();
     }
 
-    static inline Perceptron* s_network = nullptr;
+    static inline std::map<std::string, Network> s_networks;
     MnistCsvDataSet m_testSet;
 };
 }  // namespace
@@ -79,11 +84,12 @@ class MnistTrainingTest : public ::testing::Test {
 TEST_F(MnistTrainingTest, RecognizesTestImages) {
     ASSERT_EQ(m_testSet.size(), 10'000U) << m_testSet.error();
 
-    const Evaluation evaluation =
-        s_network->evaluate(m_testSet.samples(kTestCount));
-
-    EXPECT_EQ(evaluation.count, kTestCount);
-    EXPECT_GT(evaluation.accuracy(), 0.88);
+    for (const auto& [name, network] : s_networks) {
+        const Evaluation evaluation =
+            evaluate(network, m_testSet.samples(kTestCount));
+        EXPECT_EQ(evaluation.count, kTestCount);
+        EXPECT_GT(evaluation.accuracy(), 0.88) << name;
+    }
 }
 
 // The size and the place of the drawing don't matter

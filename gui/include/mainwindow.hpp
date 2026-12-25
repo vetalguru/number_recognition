@@ -11,7 +11,7 @@
 #include <array>
 #include <optional>
 
-#include "include/perceptron.hpp"
+#include "include/network.hpp"
 
 class DrawWidget;
 
@@ -45,7 +45,7 @@ class MainWindow final : public QMainWindow {
     DrawWidget *m_drawWidget = nullptr;
     QGroupBox *m_resultBox = nullptr;
 
-    std::optional<Perceptron> m_network;
+    std::optional<Network> m_network;
 };
 
 #endif  // GUI_INCLUDE_MAINWINDOW_HPP_

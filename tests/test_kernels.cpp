@@ -7,23 +7,23 @@
 #include "include/kernels.hpp"
 
 namespace {
-constexpr double kTolerance = 1e-10;
+constexpr float kTolerance = 1e-2F;
 
 // Small numbers without a pattern the vector code could get right by accident
-std::vector<double> numbers(std::size_t aSize, int aSeed) {
-    std::vector<double> result(aSize);
+std::vector<float> numbers(std::size_t aSize, int aSeed) {
+    std::vector<float> result(aSize);
     for (std::size_t i = 0; i < aSize; ++i) {
         const int value = (static_cast<int>(i) * 37 + aSeed * 101) % 29;
-        result[i] = (value - 14) / 7.0;
+        result[i] = static_cast<float>(value - 14) / 7.0F;
     }
     return result;
 }
 
-double simpleDot(const std::vector<double>& aX,
-                 const std::vector<double>& aY) {
+double simpleDot(const std::vector<float>& aX,
+                 const std::vector<float>& aY) {
     double sum = 0.0;
     for (std::size_t i = 0; i < aX.size(); ++i) {
-        sum += aX[i] * aY[i];
+        sum += static_cast<double>(aX[i]) * aY[i];
     }
     return sum;
 }
@@ -42,7 +42,7 @@ TEST_P(KernelsTest, Dot) {
 
 TEST_P(KernelsTest, Dot4) {
     const auto x = numbers(GetParam(), 1);
-    std::vector<std::vector<double>> y;
+    std::vector<std::vector<float>> y;
     y.reserve(4);
     for (int i = 0; i < 4; ++i) {
         y.push_back(numbers(GetParam(), 2 + i));
@@ -57,7 +57,7 @@ TEST_P(KernelsTest, Dot4) {
 }
 
 TEST_P(KernelsTest, Add) {
-    constexpr double factor = -1.5;
+    constexpr float factor = -1.5F;
     const auto x = numbers(GetParam(), 1);
     const auto before = numbers(GetParam(), 2);
     auto y = before;
@@ -70,8 +70,8 @@ TEST_P(KernelsTest, Add) {
 }
 
 TEST_P(KernelsTest, Add4) {
-    const kernels::Quad factors{0.5, -2.0, 3.0, 0.25};
-    std::vector<std::vector<double>> x;
+    const kernels::Quad factors{0.5F, -2.0F, 3.0F, 0.25F};
+    std::vector<std::vector<float>> x;
     x.reserve(4);
     for (int i = 0; i < 4; ++i) {
         x.push_back(numbers(GetParam(), 1 + i));

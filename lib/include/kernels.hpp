@@ -11,21 +11,21 @@
 // one is also compiled for AVX2, and the CPU picks the version at start.
 namespace kernels {
 
-using Quad = std::array<double, 4>;
-using QuadPtr = std::array<const double*, 4>;
+using Quad = std::array<float, 4>;
+using QuadPtr = std::array<const float*, 4>;
 
 // Returns sum(aX[i] * aY[i])
-double dot(const double* aX, const double* aY, std::size_t aSize) noexcept;
+float dot(const float* aX, const float* aY, std::size_t aSize) noexcept;
 
 // Returns the dot products of aX with each of the four vectors
-Quad dot4(const double* aX, const QuadPtr& aY, std::size_t aSize) noexcept;
+Quad dot4(const float* aX, const QuadPtr& aY, std::size_t aSize) noexcept;
 
 // aY[i] += aFactor * aX[i]
-void add(double* aY, double aFactor, const double* aX,
+void add(float* aY, float aFactor, const float* aX,
          std::size_t aSize) noexcept;
 
 // aY[i] += aFactors[0] * aX[0][i] + ... + aFactors[3] * aX[3][i]
-void add4(double* aY, const Quad& aFactors, const QuadPtr& aX,
+void add4(float* aY, const Quad& aFactors, const QuadPtr& aX,
           std::size_t aSize) noexcept;
 
 }  // namespace kernels

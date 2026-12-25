@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+
+- Activation functions `tanh`, `softsign` and `hard-sigmoid` next to `relu` and
+  `logistic`, a separate one for each hidden layer.
+- Settings files: `--config` and **Load settings...** in the window. Examples are
+  in `configs`.
+- Layers, activation function, epochs and learning rate in the training window.
+- Option `--loss`. The network can have no hidden layers.
+
+### Changed
+
+- The network is split into `Network`, `DenseLayer`, `Activation`, `Loss` and
+  `Trainer`. They replace the classes `Perceptron` and `Neuron`.
+- The training is 2.3 times faster: numbers in single precision, less waiting
+  between threads.
+- The learning rate depends on the activation functions unless it is set.
+- `--hidden-layers` takes functions, like `256:tanh,128`. The old form works.
+- Model files store the function of each layer. All older files are read as
+  before, but older versions of the programs can't use the new files.
+
 ## 0.7.0
 
 ### Fixed

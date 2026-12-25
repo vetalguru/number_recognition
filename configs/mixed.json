@@ -1,0 +1,12 @@
+{
+  "network": {
+    "hidden": [
+      {"size": 256, "activation": "tanh"},
+      {"size": 128, "activation": "softsign"},
+      {"size": 64, "activation": "logistic"}
+    ]
+  },
+  "training": {
+    "epochs": 20
+  }
+}

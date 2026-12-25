@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "include/perceptron.hpp"
+#include "include/samples.hpp"
 
 // Images and labels from a CSV file: a label from 0 to 9 and 784 pixels from
 // 0 to 255 in each line. A first line that doesn't start with a number is a
@@ -55,7 +55,7 @@ class MnistCsvDataSet final {
     Samples samples(std::size_t aLimit = 0) const;
 
     // The input of the network for the image
-    static std::vector<double> normalize(const Image_t& aImage);
+    static std::vector<float> normalize(const Image_t& aImage);
 
  private:
     container_type m_data;

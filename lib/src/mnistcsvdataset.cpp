@@ -10,10 +10,10 @@
 #include <vector>
 
 namespace {
-constexpr double kMaxPixel = 255.0;
+constexpr float kMaxPixel = 255.0F;
 
-double normalizePixel(MnistCsvDataSet::Pixel_t aPixel) {
-    return static_cast<double>(aPixel) / kMaxPixel;
+float normalizePixel(MnistCsvDataSet::Pixel_t aPixel) {
+    return static_cast<float>(aPixel) / kMaxPixel;
 }
 
 bool startsWithNumber(const std::string& aLine) {
@@ -135,18 +135,18 @@ Samples MnistCsvDataSet::samples(std::size_t aLimit) const {
     result.count = aLimit == 0 ? size() : std::min(aLimit, size());
     result.inputSize = kMnistImageSize;
     result.targetSize = kMnistNumClasses;
-    result.read = [this](std::size_t aIndex, double* aInput, double* aTarget) {
+    result.read = [this](std::size_t aIndex, float* aInput, float* aTarget) {
         const Entry_t& entry = m_data[aIndex];
         std::transform(entry.second.begin(), entry.second.end(), aInput,
                        normalizePixel);
-        std::fill(aTarget, aTarget + kMnistNumClasses, 0.0);
-        aTarget[entry.first] = 1.0;
+        std::fill(aTarget, aTarget + kMnistNumClasses, 0.0F);
+        aTarget[entry.first] = 1.0F;
     };
     return result;
 }
 
-std::vector<double> MnistCsvDataSet::normalize(const Image_t& aImage) {
-    std::vector<double> result(aImage.size());
+std::vector<float> MnistCsvDataSet::normalize(const Image_t& aImage) {
+    std::vector<float> result(aImage.size());
     std::transform(aImage.begin(), aImage.end(), result.begin(),
                    normalizePixel);
     return result;

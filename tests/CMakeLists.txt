@@ -21,18 +21,23 @@ function(add_unit_test name)
     set_tests_properties(${name} PROPERTIES TIMEOUT 300)
 endfunction()
 
+add_unit_test(test_activation GTest::gtest_main ${LIB_RECOGNITION_NAME})
+add_unit_test(test_config GTest::gtest_main ${LIB_RECOGNITION_NAME})
+target_compile_definitions(test_config PRIVATE CONFIG_DIR="${CMAKE_SOURCE_DIR}/configs")
 add_unit_test(test_digit_image GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_kernels GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_mnist_csv_dataset GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_model_file GTest::gtest_main ${LIB_RECOGNITION_NAME})
-add_unit_test(test_neuron GTest::gtest_main ${LIB_RECOGNITION_NAME})
-add_unit_test(test_perceptron GTest::gtest_main ${LIB_RECOGNITION_NAME})
+add_unit_test(test_network GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_thread_pool GTest::gtest_main ${LIB_RECOGNITION_NAME})
+add_unit_test(test_trainer GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_application GTest::gtest_main ${CMD_RECOGNITION_NAME}_app)
 
 # Trains on a part of the real MNIST data
 add_unit_test(test_mnist_training GTest::gtest_main ${LIB_RECOGNITION_NAME})
 target_compile_definitions(test_mnist_training PRIVATE MNIST_DIR="${MNIST_OUTPUT_DIR}")
+# Sanitizers make it a hundred times slower
+set_tests_properties(test_mnist_training PROPERTIES TIMEOUT 900)
 
 if(NUMREC_BUILD_GUI)
     find_package(Qt6 REQUIRED COMPONENTS Test)

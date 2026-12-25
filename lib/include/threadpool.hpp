@@ -31,8 +31,10 @@ class ThreadPool final {
 
     unsigned size() const noexcept;
 
-    // Calls aBody for parts of [0, aCount) and returns when all are done
-    void parallelFor(std::size_t aCount, const Body& aBody);
+    // Calls aBody for parts of [0, aCount) and returns when all are done.
+    // aWork is the number of simple operations in the whole loop: short loops
+    // run in the calling thread, waking up the others would take longer.
+    void parallelFor(std::size_t aCount, std::size_t aWork, const Body& aBody);
 
  private:
     void work(unsigned aIndex);

@@ -16,48 +16,42 @@ namespace json = boost::json;
 
 namespace {
 constexpr char kSigmoid[] = "sigmoid";
-constexpr char kRelu[] = "relu";
-constexpr char kSoftmax[] = "softmax";
 
-json::object toJson(const Neuron& aNeuron) {
-    json::array weights;
-    weights.reserve(aNeuron.cweights().size());
-    for (const double weight : aNeuron.cweights()) {
-        weights.emplace_back(weight);
+json::object toJson(const DenseLayer& aLayer) {
+    json::array neurons;
+    neurons.reserve(aLayer.outputs());
+    for (std::size_t i = 0; i < aLayer.outputs(); ++i) {
+        const float* first = aLayer.weights().data() + i * aLayer.inputs();
+        json::object neuron;
+        neuron["bias"] = aLayer.biases()[i];
+        neuron["weights"] = json::array(first, first + aLayer.inputs());
+        neurons.emplace_back(std::move(neuron));
     }
 
     json::object result;
-    result["bias"] = aNeuron.bias();
-    result["weights"] = std::move(weights);
+    result["neurons"] = std::move(neurons);
     return result;
 }
 
-json::object toJson(const Perceptron& aNetwork) {
-    json::array architecture;
-    for (const std::size_t size : aNetwork.architecture()) {
-        architecture.emplace_back(size);
+json::object toJson(const Network& aNetwork) {
+    const NetworkConfig config = aNetwork.config();
+    json::array architecture{config.inputs};
+    json::array activations;
+    for (const LayerConfig& layer : config.hidden) {
+        architecture.emplace_back(layer.size);
+        activations.emplace_back(layer.activation);
     }
-
-    json::object activation;
-    activation["hidden"] =
-        aNetwork.hiddenFunction() == Neuron::ActivationFunction::RELU
-            ? kRelu : kSigmoid;
-    activation["output"] =
-        aNetwork.output() == Perceptron::Output::SOFTMAX ? kSoftmax : kSigmoid;
+    architecture.emplace_back(config.outputs);
 
     json::array layers;
-    for (const auto& layer : aNetwork.layers()) {
-        json::array neurons;
-        neurons.reserve(layer.size());
-        for (const auto& neuron : layer) {
-            neurons.emplace_back(toJson(neuron));
-        }
-        layers.emplace_back(json::object{{"neurons", std::move(neurons)}});
+    for (const DenseLayer& layer : aNetwork.layers()) {
+        layers.emplace_back(toJson(layer));
     }
 
     json::object result;
     result["architecture"] = std::move(architecture);
-    result["activation"] = std::move(activation);
+    result["activations"] = std::move(activations);
+    result["loss"] = config.loss;
     result["layers"] = std::move(layers);
     return result;
 }
@@ -81,45 +75,53 @@ const json::array& arrayField(const json::value& aValue, const char* aName) {
     return *result;
 }
 
-double toNumber(const json::value& aValue) {
+float toNumber(const json::value& aValue) {
     if (!aValue.is_number()) {
         throw std::runtime_error("a weight is not a number");
     }
-    const auto result = aValue.to_number<double>();
+    const auto result = static_cast<float>(aValue.to_number<double>());
     if (!std::isfinite(result)) {
         throw std::runtime_error("a weight is too large");
     }
     return result;
 }
 
-std::string functionName(const json::value& aModel, const char* aLayer) {
-    if (!aModel.as_object().contains("activation")) {
-        return kSigmoid;
+std::string toText(const json::value& aValue) {
+    const json::string* result = aValue.if_string();
+    if (result == nullptr) {
+        throw std::runtime_error("the name of a function is not a string");
     }
-    const json::value& name = field(field(aModel, "activation"), aLayer);
-    return name.is_string() ? std::string(name.as_string()) : std::string();
+    return std::string(*result);
 }
 
-Neuron::ActivationFunction readHidden(const json::value& aModel) {
-    const std::string name = functionName(aModel, "hidden");
-    if (name == kSigmoid) {
-        return Neuron::ActivationFunction::SIGMOID;
+// Sets the functions of the network whose sizes are already known
+void readFunctions(const json::value& aModel, NetworkConfig* aConfig) {
+    if (aModel.as_object().contains("activations")) {
+        const json::array& names = arrayField(aModel, "activations");
+        if (names.size() != aConfig->hidden.size()) {
+            throw std::runtime_error("wrong number of activation functions");
+        }
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            aConfig->hidden[i].activation = toText(names[i]);
+        }
+        aConfig->loss = toText(field(aModel, "loss"));
+        return;
     }
-    if (name == kRelu) {
-        return Neuron::ActivationFunction::RELU;
-    }
-    throw std::runtime_error("unknown activation of the hidden layers");
-}
 
-Perceptron::Output readOutput(const json::value& aModel) {
-    const std::string name = functionName(aModel, "output");
-    if (name == kSigmoid) {
-        return Perceptron::Output::SIGMOID;
+    std::string hidden = kSigmoid;
+    std::string output = kSigmoid;
+    if (aModel.as_object().contains("activation")) {
+        const json::value& names = field(aModel, "activation");
+        hidden = toText(field(names, "hidden"));
+        output = toText(field(names, "output"));
     }
-    if (name == kSoftmax) {
-        return Perceptron::Output::SOFTMAX;
+    for (LayerConfig& layer : aConfig->hidden) {
+        layer.activation = hidden;
     }
-    throw std::runtime_error("unknown activation of the output layer");
+    if (output != kSigmoid && output != "softmax") {
+        throw std::runtime_error("unknown function of the output layer");
+    }
+    aConfig->loss = output == kSigmoid ? "squared-error" : "cross-entropy";
 }
 
 // Compares the declared sizes with the real ones before the network takes
@@ -156,30 +158,38 @@ std::vector<std::size_t> readArchitecture(const json::value& aModel) {
     return result;
 }
 
-Perceptron fromJson(const json::value& aModel) {
-    const std::vector<std::size_t> architecture = readArchitecture(aModel);
-    Perceptron network(architecture, readHidden(aModel), readOutput(aModel));
+Network fromJson(const json::value& aModel) {
+    const std::vector<std::size_t> sizes = readArchitecture(aModel);
+    NetworkConfig config;
+    config.inputs = sizes.front();
+    config.hidden.clear();
+    for (std::size_t i = 1; i + 1 < sizes.size(); ++i) {
+        config.hidden.push_back({sizes[i], kSigmoid});
+    }
+    config.outputs = sizes.back();
+    readFunctions(aModel, &config);
+    Network network(config);
 
     const json::array& layers = arrayField(aModel, "layers");
     for (std::size_t i = 0; i < layers.size(); ++i) {
-        const json::array& neurons = arrayField(layers[i], "neurons");
-        for (std::size_t j = 0; j < neurons.size(); ++j) {
-            std::vector<double> weights;
-            weights.reserve(architecture[i]);
-            for (const json::value& weight :
-                    arrayField(neurons[j], "weights")) {
+        std::vector<float> weights;
+        weights.reserve(sizes[i] * sizes[i + 1]);
+        std::vector<float> biases;
+        biases.reserve(sizes[i + 1]);
+        for (const json::value& neuron : arrayField(layers[i], "neurons")) {
+            for (const json::value& weight : arrayField(neuron, "weights")) {
                 weights.push_back(toNumber(weight));
             }
-            network.setNeuron(i, j, weights,
-                              toNumber(field(neurons[j], "bias")));
+            biases.push_back(toNumber(field(neuron, "bias")));
         }
+        network.setWeights(i, std::move(weights), std::move(biases));
     }
     return network;
 }
 }  // namespace
 
 void modelfile::save(const std::string& aFileName,
-                     const Perceptron& aNetwork) {
+                     const Network& aNetwork) {
     std::ofstream file(aFileName);
     if (!file.is_open()) {
         throw std::runtime_error("Unable to create file " + aFileName);
@@ -191,7 +201,7 @@ void modelfile::save(const std::string& aFileName,
     }
 }
 
-Perceptron modelfile::load(const std::string& aFileName) {
+Network modelfile::load(const std::string& aFileName) {
     std::ifstream file(aFileName);
     if (!file.is_open()) {
         throw std::runtime_error("Unable to open file " + aFileName);

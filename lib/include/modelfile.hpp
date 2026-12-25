@@ -5,24 +5,28 @@
 
 #include <string>
 
-#include "include/perceptron.hpp"
+#include "include/network.hpp"
 
 // Trained networks in JSON files:
 //
 //   {
 //     "architecture": [784, 128, 10],
-//     "activation": {"hidden": "relu", "output": "softmax"},
+//     "activations": ["tanh"],
+//     "loss": "cross-entropy",
 //     "layers": [{"neurons": [{"bias": 0.1, "weights": [0.2, ...]}, ...]}]
 //   }
 //
-// Files made before version 0.7 have no "activation": all their neurons are
-// sigmoids. Both functions throw std::runtime_error with a readable text.
+// Older files load too. Version 0.7 wrote one function for all hidden layers
+// and one for the output: "activation": {"hidden": "relu", "output":
+// "softmax"}. Before it there were only sigmoids and nothing was written.
+//
+// Both functions throw std::runtime_error with a readable text.
 namespace modelfile {
 
 // Replaces the file if it exists
-void save(const std::string& aFileName, const Perceptron& aNetwork);
+void save(const std::string& aFileName, const Network& aNetwork);
 
-Perceptron load(const std::string& aFileName);
+Network load(const std::string& aFileName);
 
 }  // namespace modelfile
 

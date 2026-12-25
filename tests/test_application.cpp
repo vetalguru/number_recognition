@@ -56,6 +56,10 @@ class ApplicationTest : public TempDirTest {
         return aText.find(aPart) != std::string::npos;
     }
 
+    std::string hiddenLayers() const {
+        return toString(modelfile::load(m_model).config().hidden);
+    }
+
     std::string m_images;
     std::string m_model;
     std::string m_output;
@@ -101,11 +105,35 @@ TEST_F(ApplicationTest, TrainingIsRepeatable) {
 TEST_F(ApplicationTest, SigmoidLayers) {
     ASSERT_EQ(train({"-s", "8,7", "-e", "1", "-a", "sigmoid"}), EXIT_SUCCESS);
 
-    const Perceptron network = modelfile::load(m_model);
+    EXPECT_EQ(hiddenLayers(), "8:logistic,7:logistic");
+}
 
-    EXPECT_EQ(network.hiddenFunction(), Neuron::ActivationFunction::SIGMOID);
-    EXPECT_EQ(network.architecture(),
-              (std::vector<std::size_t>{784, 8, 7, 10}));
+TEST_F(ApplicationTest, EachLayerHasItsFunction) {
+    ASSERT_EQ(train({"-s", "8:tanh,7:softsign,6", "-e", "1", "-a",
+                     "hard-sigmoid", "--loss", "squared-error"}),
+              EXIT_SUCCESS);
+
+    EXPECT_EQ(hiddenLayers(), "8:tanh,7:softsign,6:hard-sigmoid");
+    EXPECT_EQ(modelfile::load(m_model).config().loss, "squared-error");
+}
+
+TEST_F(ApplicationTest, ReadsConfigFile) {
+    const auto config = write("config.json", R"({
+        "network": {"hidden": [{"size": 9, "activation": "softsign"}]},
+        "training": {"epochs": 2, "learning_rate": 0.3, "batch_size": 7}})");
+
+    ASSERT_EQ(train({"--config", config}), EXIT_SUCCESS);
+    EXPECT_EQ(hiddenLayers(), "9:softsign");
+    EXPECT_TRUE(contains(m_output, "Epoch 2 of 2"));
+    EXPECT_TRUE(contains(m_output, "Learning rate\t:\t0.3"));
+    EXPECT_TRUE(contains(m_output, "Batch size\t:\t7"));
+
+    // The command line wins
+    std::filesystem::remove(m_model);
+    ASSERT_EQ(train({"--config", config, "-a", "tanh", "-e", "1"}),
+              EXIT_SUCCESS);
+    EXPECT_EQ(hiddenLayers(), "9:tanh");
+    EXPECT_TRUE(contains(m_output, "Epoch 1 of 1"));
 }
 
 TEST_F(ApplicationTest, WrongCommandLine) {
@@ -120,9 +148,10 @@ TEST_F(ApplicationTest, WrongCommandLine) {
 
 TEST_F(ApplicationTest, WrongTrainingOptions) {
     const std::vector<std::vector<std::string>> cases{
-        {"-e", "0"}, {"-e", "101"}, {"-e", "many"}, {"-l", "0"},
-        {"-l", "1.5"}, {"-l", "nan"}, {"-b", "0"}, {"--threads", "-1"},
-        {"-a", "tanh"}, {"-s", ""}, {"-s", "0"}, {"-s", "-5"}, {"-s", "8,"},
+        {"-e", "0"}, {"-e", "1001"}, {"-e", "many"}, {"-l", "-1"},
+        {"-l", "10.5"}, {"-l", "nan"}, {"-b", "0"}, {"--threads", "-1"},
+        {"--seed", "5000000000"}, {"-f", "none.json"}, {"--loss", "none"},
+        {"-a", "step"}, {"-s", ""}, {"-s", "0"}, {"-s", "-5"}, {"-s", "8,"},
         {"-s", "8;7"}, {"-s", "99999999999999999999"}};
     for (const auto& arguments : cases) {
         EXPECT_EQ(train(arguments), EXIT_FAILURE)
@@ -142,7 +171,9 @@ TEST_F(ApplicationTest, DoesNotReplaceTheModel) {
 TEST_F(ApplicationTest, WrongFiles) {
     const auto wrongData = write("wrong.csv", "label\n1,2,3\n");
     const auto wrongModel = path("small.json");
-    modelfile::save(wrongModel, Perceptron({2, 2}));
+    NetworkConfig small;
+    small.inputs = 2;
+    modelfile::save(wrongModel, Network(small));
     ASSERT_EQ(train({"-s", "8", "-e", "1"}), EXIT_SUCCESS);
     const auto result = path("result.txt");
 

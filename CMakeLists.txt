@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(number_recognition
-    VERSION 0.7.0
+    VERSION 0.8.0
     DESCRIPTION "A neural network for MNIST image recognition"
     LANGUAGES CXX
 )

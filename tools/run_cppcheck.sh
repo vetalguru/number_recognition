@@ -23,6 +23,7 @@ cppcheck \
     --suppress='*:thirdparty/*' \
     --suppress='unusedFunction:gui/src/drawwidget.cpp' \
     --suppress='unusedFunction:tests/*' \
+    --suppress='unusedStructMember:tests/*' \
     --inline-suppr \
     --quiet \
     --error-exitcode=1 \

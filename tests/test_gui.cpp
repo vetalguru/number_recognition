@@ -3,11 +3,13 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QTest>
 #include <QTimer>
 
@@ -96,11 +98,13 @@ class MainWindowTest : public TempDirTest {
 
     // A network that always answers 7
     std::string saveSeven() const {
-        Perceptron network({784, 10});
-        for (std::size_t i = 0; i < 10; ++i) {
-            network.setNeuron(0, i, std::vector<double>(784, 0.0),
-                              i == 7 ? 20.0 : 0.0);
-        }
+        NetworkConfig config;
+        config.hidden.clear();
+        Network network(config);
+        std::vector<float> biases(config.outputs, 0.0F);
+        biases[7] = 20.0F;
+        network.setWeights(0,
+            std::vector<float>(config.inputs * config.outputs, 0.0F), biases);
         modelfile::save(path("seven.json"), network);
         return path("seven.json");
     }
@@ -141,7 +145,9 @@ TEST_F(MainWindowTest, AsksForModelAndDrawing) {
 
 TEST_F(MainWindowTest, KeepsModelIfNewOneIsWrong) {
     m_window.openModel(QString::fromStdString(saveSeven()));
-    modelfile::save(path("small.json"), Perceptron({2, 2}));
+    NetworkConfig small;
+    small.inputs = 2;
+    modelfile::save(path("small.json"), Network(small));
 
     EXPECT_THROW(m_window.openModel(QString::fromStdString(path("none"))),
                  std::runtime_error);
@@ -189,8 +195,61 @@ TEST_F(LearningFormTest, TrainsInBackground) {
     EXPECT_TRUE(trainButton->isEnabled());
     const auto *bar = form.findChild<QProgressBar *>();
     EXPECT_EQ(bar->value(), bar->maximum());
-    EXPECT_EQ(modelfile::load(path("model.json")).architecture().front(),
-              784U);
+    EXPECT_EQ(toString(modelfile::load(path("model.json")).config().hidden),
+              toString(NetworkConfig().hidden));
+}
+
+TEST_F(LearningFormTest, TrainsWithChosenSettings) {
+    MnistLearningForm form;
+    form.show();
+    setFiles(&form, write("images.csv", easyImages(50)));
+    // The first line editor of the settings has the layers
+    const auto edits = form.findChildren<QLineEdit *>();
+    const auto layers = std::find_if(edits.begin(), edits.end(),
+        [](const QLineEdit *aEdit) { return aEdit->text() == "256,128"; });
+    ASSERT_NE(layers, edits.end());
+    (*layers)->setText("12, 8:tanh");
+    form.findChild<QComboBox *>()->setCurrentText("softsign");
+    form.findChild<QSpinBox *>()->setValue(2);
+    QSignalSpy finished(&form, &MnistLearningForm::trainingFinished);
+
+    form.startTraining();
+
+    ASSERT_TRUE(finished.wait(kTimeout));
+    EXPECT_EQ(finished.at(0).at(0).toString(), "");
+    EXPECT_EQ(form.findChild<QProgressBar *>()->maximum(), 2);
+    EXPECT_EQ(toString(modelfile::load(path("model.json")).config().hidden),
+              "12:softsign,8:tanh");
+
+    (*layers)->setText("12,many");
+    form.startTraining();
+    EXPECT_FALSE(form.isTraining());
+}
+
+TEST_F(LearningFormTest, KeepsSettings) {
+    MnistLearningForm form;
+    for (const char *layers :
+            {"30:tanh,20:tanh", "30:tanh,20:relu", "5:relu"}) {
+        Config config;
+        config.network.hidden = parseLayers(layers, "relu");
+        config.network.loss = "squared-error";
+        config.training.epochs = 7;
+        config.training.learningRate = 0.25;
+        config.training.batchSize = 9;
+
+        form.setConfig(config);
+        const Config result = form.config();
+
+        EXPECT_EQ(toString(result.network.hidden), layers);
+        EXPECT_EQ(result.network.loss, "squared-error");
+        EXPECT_EQ(result.training.epochs, 7);
+        EXPECT_DOUBLE_EQ(result.training.learningRate, 0.25);
+        EXPECT_EQ(result.training.batchSize, 9U);
+    }
+    Config config;
+    config.network.hidden.clear();
+    form.setConfig(config);
+    EXPECT_TRUE(form.config().network.hidden.empty());
 }
 
 TEST_F(LearningFormTest, AsksBeforeReplacingFile) {

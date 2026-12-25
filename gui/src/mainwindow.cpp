@@ -104,10 +104,9 @@ void MainWindow::createMenu() {
 }
 
 void MainWindow::openModel(const QString& aFileName) {
-    Perceptron network = modelfile::load(aFileName.toStdString());
-    const std::vector<std::size_t> layers = network.architecture();
-    if (layers.front() != MnistCsvDataSet::kMnistImageSize ||
-        layers.back() != MnistCsvDataSet::kMnistNumClasses) {
+    Network network = modelfile::load(aFileName.toStdString());
+    if (network.inputs() != MnistCsvDataSet::kMnistImageSize ||
+        network.outputs() != MnistCsvDataSet::kMnistNumClasses) {
         throw std::runtime_error("The model is not for MNIST images");
     }
     m_network = std::move(network);
@@ -124,17 +123,17 @@ void MainWindow::onRecognizeButtonClick() {
         return;
     }
 
-    const std::vector<double> input = toMnistInput(m_drawWidget->drawing());
+    const std::vector<float> input = toMnistInput(m_drawWidget->drawing());
     if (input.empty()) {
         QMessageBox::information(this, "Recognition",
                                  "Please, draw a number first.");
         return;
     }
 
-    const std::vector<double> result = m_network->predict(input);
+    const std::vector<float> result = m_network->predict(input);
     for (std::size_t i = 0; i < m_progressBars.size(); ++i) {
         m_progressBars.at(i)->setValue(
-            static_cast<int>(std::lround(result[i] * 100)));
+            static_cast<int>(std::lround(result[i] * 100.0F)));
     }
     m_resultBox->setTitle(
         QString("%1 %2").arg(kResultTitle).arg(indexOfMax(result)));
