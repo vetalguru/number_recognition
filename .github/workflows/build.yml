@@ -136,7 +136,7 @@ jobs:
       with:
         msystem: CLANG64
         update: true
-        install: zip
+        install: git zip
         pacboy: >-
           clang:p cmake:p ninja:p boost:p qt6-base:p gtest:p
 
@@ -230,6 +230,8 @@ jobs:
 
     - name: Pack
       run: |
+        # The version has the commit. This git runs as another user.
+        git config --global --add safe.directory '*'
         cmake -S . -B build -G Ninja -DNUMREC_BUILD_TESTS=OFF -DNUMREC_MODEL="$PWD/model.json"
         cmake --build build
         version=$(sed -n 's/^CMAKE_PROJECT_VERSION:.*=//p' build/CMakeCache.txt)

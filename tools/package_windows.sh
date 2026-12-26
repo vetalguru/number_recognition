@@ -39,12 +39,17 @@ done
 for library in "$name"/*.dll; do
     pacman -Qqo "$prefix/bin/$(basename "$library")"
 done | sort -u | while read -r package; do
-    licenses=$prefix/share/licenses/${package#"$MINGW_PACKAGE_PREFIX"-}
+    short_name=${package#"$MINGW_PACKAGE_PREFIX"-}
+    licenses=$prefix/share/licenses/$short_name
+    mkdir -p "$name/licenses/$short_name"
     if [ -d "$licenses" ]; then
-        mkdir -p "$name/licenses"
-        cp -r "$licenses" "$name/licenses"
+        cp -r "$licenses/." "$name/licenses/$short_name"
+    elif [ "$short_name" = icu ]; then
+        # This package has it in another place
+        cp "$prefix"/share/icu/*/LICENSE "$name/licenses/icu"
     else
-        echo "WARNING: $package has no license files" >&2
+        echo "ERROR: $package has no license files" >&2
+        exit 1
     fi
 done
 
