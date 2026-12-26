@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -236,6 +237,7 @@ TEST_F(LearningFormTest, KeepsSettings) {
         config.training.epochs = 7;
         config.training.learningRate = 0.25;
         config.training.batchSize = 9;
+        config.augmentation.rotation = 3.0;
 
         form.setConfig(config);
         const Config result = form.config();
@@ -245,11 +247,21 @@ TEST_F(LearningFormTest, KeepsSettings) {
         EXPECT_EQ(result.training.epochs, 7);
         EXPECT_DOUBLE_EQ(result.training.learningRate, 0.25);
         EXPECT_EQ(result.training.batchSize, 9U);
+        EXPECT_DOUBLE_EQ(result.augmentation.rotation, 3.0);
     }
     Config config;
     config.network.hidden.clear();
     form.setConfig(config);
     EXPECT_TRUE(form.config().network.hidden.empty());
+
+    auto *augmentation = form.findChild<QCheckBox *>();
+    augmentation->setChecked(false);
+    EXPECT_FALSE(form.config().augmentation.isEnabled());
+    config.augmentation = AugmentationConfig::none();
+    form.setConfig(config);
+    EXPECT_FALSE(augmentation->isChecked());
+    augmentation->setChecked(true);
+    EXPECT_TRUE(form.config().augmentation.isEnabled());
 }
 
 TEST_F(LearningFormTest, AsksBeforeReplacingFile) {

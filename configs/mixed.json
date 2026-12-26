@@ -7,6 +7,6 @@
     ]
   },
   "training": {
-    "epochs": 20
+    "epochs": 40
   }
 }

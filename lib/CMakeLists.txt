@@ -5,6 +5,7 @@ find_package(Threads REQUIRED)
 
 add_library(${LIB_RECOGNITION_NAME}
     src/activation.cpp
+    src/augmentation.cpp
     src/config.cpp
     src/denselayer.cpp
     src/digitimage.cpp

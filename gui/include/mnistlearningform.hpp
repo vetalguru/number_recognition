@@ -3,6 +3,7 @@
 #ifndef GUI_INCLUDE_MNISTLEARNINGFORM_HPP_
 #define GUI_INCLUDE_MNISTLEARNINGFORM_HPP_
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
@@ -74,6 +75,7 @@ class MnistLearningForm final : public QDialog {
     QComboBox *m_activationBox = nullptr;
     QSpinBox *m_epochsBox = nullptr;
     QDoubleSpinBox *m_learningRateBox = nullptr;
+    QCheckBox *m_augmentationBox = nullptr;
     QProgressBar *m_progressBar = nullptr;
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_trainButton = nullptr;

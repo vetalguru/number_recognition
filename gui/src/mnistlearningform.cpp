@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "include/activation.hpp"
+#include "include/augmentation.hpp"
 #include "include/mnistcsvdataset.hpp"
 #include "include/modelfile.hpp"
 #include "include/network.hpp"
@@ -106,6 +107,9 @@ QWidget *MnistLearningForm::createSettingsBox() {
     m_learningRateBox->setRange(0.0, kMaxLearningRate);
     m_learningRateBox->setSingleStep(0.1);
     m_learningRateBox->setSpecialValueText("Auto");
+    m_augmentationBox = new QCheckBox("Turn, move and resize them at random");
+    m_augmentationBox->setToolTip("The model gets better at untidy digits, "
+                                  "and the training takes longer");
     auto *configButton = new QPushButton("Load settings...");
 
     m_settingsBox = new QGroupBox();
@@ -114,6 +118,7 @@ QWidget *MnistLearningForm::createSettingsBox() {
     layout->addRow("Activation: ", m_activationBox);
     layout->addRow("Epochs: ", m_epochsBox);
     layout->addRow("Learning rate: ", m_learningRateBox);
+    layout->addRow("Images: ", m_augmentationBox);
     layout->addRow(configButton);
 
     connect(configButton, &QPushButton::clicked,
@@ -150,6 +155,7 @@ void MnistLearningForm::setConfig(const Config& aConfig) {
     m_activationBox->setCurrentText(findActivation(common).name());
     m_epochsBox->setValue(aConfig.training.epochs);
     m_learningRateBox->setValue(aConfig.training.learningRate);
+    m_augmentationBox->setChecked(aConfig.augmentation.isEnabled());
 }
 
 Config MnistLearningForm::config() const {
@@ -162,6 +168,11 @@ Config MnistLearningForm::config() const {
     }
     result.training.epochs = m_epochsBox->value();
     result.training.learningRate = m_learningRateBox->value();
+    if (!m_augmentationBox->isChecked()) {
+        result.augmentation = AugmentationConfig::none();
+    } else if (!result.augmentation.isEnabled()) {
+        result.augmentation = AugmentationConfig();
+    }
     return result;
 }
 
@@ -287,7 +298,9 @@ QString MnistLearningForm::train(const QString& aTrainFile,
             }, Qt::QueuedConnection);
         });
 
-        switch (trainer.train(&network, trainSet.samples())) {
+        const Samples samples = augment(
+            trainSet.samples(), aConfig.augmentation, aConfig.training.seed);
+        switch (trainer.train(&network, samples)) {
             case TrainingResult::COMPLETED:
                 break;
             case TrainingResult::CANCELLED:

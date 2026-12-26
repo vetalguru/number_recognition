@@ -49,6 +49,22 @@ TEST(CheckTest, RejectsWrongTraining) {
     expectWrong(&TrainingConfig::threads, 1025);
 }
 
+TEST(CheckTest, RejectsWrongAugmentation) {
+    EXPECT_NO_THROW(check(AugmentationConfig()));
+    EXPECT_TRUE(AugmentationConfig().isEnabled());
+    EXPECT_NO_THROW(check(AugmentationConfig::none()));
+    EXPECT_FALSE(AugmentationConfig::none().isEnabled());
+
+    EXPECT_THROW(check(AugmentationConfig{-1.0, 0.0, 0.0}),
+                 std::invalid_argument);
+    EXPECT_THROW(check(AugmentationConfig{181.0, 0.0, 0.0}),
+                 std::invalid_argument);
+    EXPECT_THROW(check(AugmentationConfig{0.0, std::nan(""), 0.0}),
+                 std::invalid_argument);
+    EXPECT_THROW(check(AugmentationConfig{0.0, 0.0, 1.0}),
+                 std::invalid_argument);
+}
+
 class ConfigFileTest : public TempDirTest {
  protected:
     Config load(const std::string& aText) const {
@@ -62,7 +78,8 @@ TEST_F(ConfigFileTest, ReadsAllFields) {
             "hidden": [{"size": 30, "activation": "tanh"}, {"size": 20}],
             "loss": "squared-error"},
         "training": {"epochs": 3, "learning_rate": 0.25, "batch_size": 8,
-                     "seed": 5, "threads": 2}})");
+                     "seed": 5, "threads": 2},
+        "augmentation": {"rotation": 20, "shift": 0, "scale": 0.5}})");
 
     EXPECT_EQ(toString(config.network.hidden), "30:tanh,20:relu");
     EXPECT_EQ(config.network.loss, "squared-error");
@@ -71,6 +88,9 @@ TEST_F(ConfigFileTest, ReadsAllFields) {
     EXPECT_EQ(config.training.batchSize, 8U);
     EXPECT_EQ(config.training.seed, 5U);
     EXPECT_EQ(config.training.threads, 2U);
+    EXPECT_DOUBLE_EQ(config.augmentation.rotation, 20.0);
+    EXPECT_DOUBLE_EQ(config.augmentation.shift, 0.0);
+    EXPECT_DOUBLE_EQ(config.augmentation.scale, 0.5);
 }
 
 TEST_F(ConfigFileTest, FieldsAreOptional) {
@@ -95,7 +115,9 @@ TEST_F(ConfigFileTest, RejectsWrongFiles) {
             R"({"network": {"loss": 1}})", R"({"network": {"loss": "x"}})",
             R"({"training": {"epochs": "many"}})",
             R"({"training": {"epochs": 0}})",
-            R"({"training": {"seed": -1}})"}) {
+            R"({"training": {"seed": -1}})",
+            R"({"augmentation": {"rotation": -1}})",
+            R"({"augmentation": {"skew": 1}})"}) {
         EXPECT_THROW(load(text), std::runtime_error) << text;
     }
     EXPECT_THROW(loadConfig(path("missing.json")), std::runtime_error);
