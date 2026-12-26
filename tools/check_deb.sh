@@ -17,7 +17,7 @@ if command -v numrec numrecognition; then
     echo "ERROR: the system is not clean" >&2
     exit 1
 fi
-apt-get install -yq --no-install-recommends "$package"
+apt-get install -yq "$package"
 version=$(dpkg-deb --field "$package" Version)
 
 # Only now, so that the package can't use what the tools install

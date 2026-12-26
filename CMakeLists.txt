@@ -102,7 +102,15 @@ set(CPACK_STRIP_FILES ON)
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SECTION science)
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE https://github.com/vetalguru/number_recognition)
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# Written by hand, because the systems name the packages of Qt differently and
+# dpkg-shlibdeps knows only the names of the system it runs on
+string(JOIN ", " CPACK_DEBIAN_PACKAGE_DEPENDS
+    "libc6 (>= 2.38)"
+    "libstdc++6 (>= 13.1)"
+    "libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4)"
+    "libqt6gui6t64 (>= 6.4) | libqt6gui6 (>= 6.4)"
+    "libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4)"
+)
 # The rights of the directories must not depend on the umask of the build
 set(CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
