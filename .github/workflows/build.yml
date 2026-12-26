@@ -3,6 +3,8 @@ name: build
 on:
   push:
     branches: [ "master" ]
+    # A tag also puts the packages into the release
+    tags: [ "v*" ]
   pull_request:
     branches: [ "master" ]
 
@@ -118,11 +120,245 @@ jobs:
         gcovr --root . --filter lib/ --filter cmd/ --filter gui/
         --exclude-throw-branches --print-summary --fail-under-line 93
 
+  test-windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - &msys2
+      uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e  # v2.35.0
+      with:
+        msystem: CLANG64
+        update: true
+        install: git zip
+        pacboy: >-
+          clang:p cmake:p ninja:p boost:p qt6-base:p gtest:p
+
+    - name: Configure
+      run: cmake -S . -B build -G Ninja -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+    - name: Build
+      run: cmake --build build
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+  # Nothing is packed until all the tests pass. The model is trained once, so
+  # it is the same in both packages.
+  model:
+    needs: [lint, test, test-windows, coverage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install -yq $PACKAGES
+
+    - name: Train
+      run: |
+        cmake -S . -B build -G Ninja -DNUMREC_BUILD_GUI=OFF -DNUMREC_BUILD_TESTS=OFF
+        cmake --build build
+        build/cmd/numrec --mode training --train-data build/mnist/mnist_train.csv \
+          --test-data build/mnist/mnist_test.csv --output-model model.json
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: model
+        path: model.json
+        if-no-files-found: error
+
+  package-linux:
+    needs: model
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: model
+
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install -yq $PACKAGES
+
+    # The version of Boost differs between the systems, so it goes inside
+    - name: Pack
+      run: |
+        cmake -S . -B build -G Ninja -DNUMREC_BUILD_TESTS=OFF \
+          -DBoost_USE_STATIC_LIBS=ON -DNUMREC_MODEL="$PWD/model.json"
+        cmake --build build
+        cd build && cpack
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: linux
+        path: build/*.deb
+        if-no-files-found: error
+
+  package-windows:
+    needs: model
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: model
+
+    - *msys2
+
+    - name: Pack
+      run: |
+        # The version has the commit. This git runs as another user.
+        git config --global --add safe.directory '*'
+        cmake -S . -B build -G Ninja -DNUMREC_BUILD_TESTS=OFF -DNUMREC_MODEL="$PWD/model.json"
+        cmake --build build
+        version=$(sed -n 's/^CMAKE_PROJECT_VERSION:.*=//p' build/CMakeCache.txt)
+        tools/package_windows.sh build "number_recognition-$version-windows-x64"
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: windows
+        path: number_recognition-*.zip
+        if-no-files-found: error
+
+  # The packages must work on systems without the tools that built them
+  check-linux:
+    needs: package-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ "ubuntu:24.04", "ubuntu:26.04", "debian:13" ]
+    name: check-linux (${{ matrix.system }})
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.system }}
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: xcb
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux
+
+    - name: Install and run
+      shell: bash
+      run: tools/check_deb.sh ./*.deb data/mnist/mnist_datasets_csv.zip window.png
+
+    - name: Name of the screenshot
+      id: name
+      shell: bash
+      run: echo "system=${SYSTEM/:/-}" >> "$GITHUB_OUTPUT"
+      env:
+        SYSTEM: ${{ matrix.system }}
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: screenshot-${{ steps.name.outputs.system }}
+        path: window.png
+
+  check-windows:
+    needs: package-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ windows-2022, windows-2025 ]
+    name: check-windows (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: windows
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: windows
+
+    - name: Unpack and run
+      shell: pwsh
+      run: >-
+        tools/check_windows.ps1 (Get-Item number_recognition-*.zip)
+        data/mnist/mnist_datasets_csv.zip "$PWD/window.png"
+
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: screenshot-${{ matrix.system }}
+        path: window.png
+
   # The one check to require before a merge
   ci-ok:
     if: always()
-    needs: [lint, test, coverage]
+    needs:
+    - lint
+    - test
+    - test-windows
+    - coverage
+    - model
+    - package-linux
+    - package-windows
+    - check-linux
+    - check-windows
     runs-on: ubuntu-24.04
     steps:
     - name: Check the results
       run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true
+
+  # Works for a pushed tag and for a release made on the site with a new tag
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: ci-ok
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: "{linux,windows}"
+        path: packages
+        merge-multiple: true
+
+    - name: The packages must have the version of the tag
+      run: |
+        cd packages
+        ls -l
+        test -f "number-recognition_${TAG#v}_amd64.deb"
+        test -f "number_recognition-${TAG#v}-windows-x64.zip"
+        sha256sum -- * > SHA256SUMS
+
+    - name: Release
+      run: |
+        awk -v title="## ${TAG#v}" '/^## /{found = $0 == title; next} found' \
+          CHANGELOG.md > notes.md
+        gh release view "$TAG" ||
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+        gh release upload "$TAG" packages/* --clobber

@@ -25,6 +25,10 @@ class MainWindow final : public QMainWindow {
     // The current model stays then.
     void openModel(const QString& aFileName);
 
+    // Opens the model installed with the program, if there is one.
+    // aProgramDir is the directory of the program.
+    void openInstalledModel(const QString& aProgramDir);
+
  private slots:
     // Main menu
     void onModelFileOpen();

@@ -5,6 +5,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
+#include <QFile>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QProgressBar>
@@ -158,6 +160,30 @@ TEST_F(MainWindowTest, KeepsModelIfNewOneIsWrong) {
     drag(m_window.findChild<DrawWidget *>(), {50, 40}, {200, 40});
     click("recognize");
     EXPECT_EQ(title(), "Result: 7");
+}
+
+TEST_F(MainWindowTest, OpensInstalledModel) {
+    const QString root = QString::fromStdString(path(""));
+    const QString seven = QString::fromStdString(saveSeven());
+    ASSERT_TRUE(QDir(root).mkpath("bin"));
+    ASSERT_TRUE(QDir(root).mkpath("share/number_recognition"));
+    const QString title = m_window.windowTitle();
+
+    m_window.openInstalledModel(root + "/bin");
+    EXPECT_EQ(m_window.windowTitle(), title);
+
+    // A broken file is not a reason to fail at start
+    write("bin/model.json", "{");
+    m_window.openInstalledModel(root + "/bin");
+    EXPECT_EQ(m_window.windowTitle(), title);
+
+    ASSERT_TRUE(QFile::copy(seven,
+                            root + "/share/number_recognition/model.json"));
+    m_window.openInstalledModel(root + "/bin");
+    EXPECT_TRUE(m_window.windowTitle().startsWith("model.json"));
+    drag(m_window.findChild<DrawWidget *>(), {50, 40}, {200, 40});
+    click("recognize");
+    EXPECT_EQ(this->title(), "Result: 7");
 }
 
 class LearningFormTest : public TempDirTest {
