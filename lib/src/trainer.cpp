@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "include/randomnumbers.hpp"
 #include "include/threadpool.hpp"
 
 namespace {
@@ -19,8 +20,7 @@ constexpr std::size_t kEvaluationBatch = 64;
 // std::shuffle gives different orders in different standard libraries
 void shuffle(std::vector<std::size_t>* aValues, std::mt19937* aGenerator) {
     for (std::size_t i = aValues->size(); i > 1; --i) {
-        const std::uint64_t random = (*aGenerator)();
-        std::swap((*aValues)[i - 1], (*aValues)[(random * i) >> 32U]);
+        std::swap((*aValues)[i - 1], (*aValues)[randomIndex(i, aGenerator)]);
     }
 }
 

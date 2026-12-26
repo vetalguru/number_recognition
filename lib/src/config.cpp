@@ -25,6 +25,9 @@ namespace {
 constexpr std::size_t kMaxLayerSize = 100'000;
 constexpr std::size_t kMaxBatchSize = 10'000;
 constexpr unsigned kMaxThreads = 1024;
+constexpr double kMaxRotation = 180.0;
+constexpr double kMaxShift = 100.0;
+constexpr double kMaxScale = 0.9;
 
 void checkLayerSize(std::size_t aSize) {
     if (aSize < 1 || aSize > kMaxLayerSize) {
@@ -108,6 +111,7 @@ Config readConfig(const json::value& aValue) {
     Config result;
     NetworkConfig& network = result.network;
     TrainingConfig& training = result.training;
+    AugmentationConfig& augmentation = result.augmentation;
     readFields(aValue, "the file", {
         {"network", [&](const json::value& aNetwork) {
             readFields(aNetwork, "\"network\"", {
@@ -123,9 +127,16 @@ Config readConfig(const json::value& aValue) {
                 {"batch_size", number(&training.batchSize)},
                 {"seed", number(&training.seed)},
                 {"threads", number(&training.threads)}});
+        }},
+        {"augmentation", [&](const json::value& aAugmentation) {
+            readFields(aAugmentation, "\"augmentation\"", {
+                {"rotation", number(&augmentation.rotation)},
+                {"shift", number(&augmentation.shift)},
+                {"scale", number(&augmentation.scale)}});
         }}});
     check(network);
     check(training);
+    check(augmentation);
     return result;
 }
 }  // namespace
@@ -158,6 +169,27 @@ void check(const TrainingConfig& aConfig) {
         throw std::invalid_argument("The number of threads must be up to " +
                                     std::to_string(kMaxThreads));
     }
+}
+
+void check(const AugmentationConfig& aConfig) {
+    const auto checkRange = [](double aValue, double aMax, const char* aName) {
+        if (!(aValue >= 0.0 && aValue <= aMax)) {
+            std::ostringstream message;
+            message << aName << " of the images must be from 0 to " << aMax;
+            throw std::invalid_argument(message.str());
+        }
+    };
+    checkRange(aConfig.rotation, kMaxRotation, "The rotation");
+    checkRange(aConfig.shift, kMaxShift, "The shift");
+    checkRange(aConfig.scale, kMaxScale, "The change of the scale");
+}
+
+AugmentationConfig AugmentationConfig::none() {
+    return {0.0, 0.0, 0.0};
+}
+
+bool AugmentationConfig::isEnabled() const noexcept {
+    return rotation > 0.0 || shift > 0.0 || scale > 0.0;
 }
 
 std::vector<LayerConfig> parseLayers(const std::string& aText,

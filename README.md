@@ -9,8 +9,8 @@ learning libraries inside. It comes with the MNIST data set and two programs:
 - `numrec` trains models and checks them from the command line;
 - `numrecognition` is a window where you draw a digit and see the answer.
 
-With the default settings the network recognizes **98.31%** of the 10,000 MNIST
-test images. The training on all 60,000 images takes 10 seconds on a cloud
+With the default settings the network recognizes **98.62%** of the 10,000 MNIST
+test images. The training on all 60,000 images takes 21 seconds on a cloud
 machine with 4 virtual cores.
 
 ## Build
@@ -64,9 +64,13 @@ Training options:
 | `--hidden-layers` | `256:relu,128:relu` | Size and activation function of each hidden layer |
 | `--activation` | `relu` | Function of the layers without their own one |
 | `--loss` | `cross-entropy` | `cross-entropy` with the softmax output or `squared-error` with the sigmoid one |
-| `--epochs` | `15` | Passes over the training data |
+| `--epochs` | `30` | Passes over the training data |
 | `--learning-rate` | by the functions | Size of the training step |
 | `--batch-size` | `32` | Images in one training step |
+| `--rotation` | `15` | Turn the images at random by up to so many degrees |
+| `--shift` | `1` | Move them by up to so many pixels |
+| `--scale` | `0.15` | Resize them by up to this part of the size |
+| `--no-augmentation` | | Don't change the images |
 | `--seed` | `1` | First weights and the order of the images |
 | `--threads` | one for each CPU | Number of threads |
 
@@ -84,15 +88,22 @@ Each hidden layer has its own function:
 
 | Name | Formula | Learning rate | MNIST test |
 | --- | --- | --- | --- |
-| `relu` | max(0, x) | 0.1 | 98.31% |
-| `logistic` or `sigmoid` | 1 / (1 + e<sup>-x</sup>) | 1.0 | 98.19% |
-| `tanh` | tanh(x) | 0.2 | 98.19% |
-| `softsign` | x / (1 + \|x\|) | 0.4 | 98.16% |
-| `hard-sigmoid` | x / 6 + 1/2, cut to 0..1 | 1.0 | 98.20% |
+| `relu` | max(0, x) | 0.1 | 98.62% |
+| `logistic` or `sigmoid` | 1 / (1 + e<sup>-x</sup>) | 1.0 | 98.76% |
+| `tanh` | tanh(x) | 0.2 | 98.38% |
+| `softsign` | x / (1 + \|x\|) | 0.4 | 98.49% |
+| `hard-sigmoid` | x / 6 + 1/2, cut to 0..1 | 1.0 | 98.64% |
 
 The learning rate is the one the program takes if you don't set yours. For
 different functions it takes the smallest one. The accuracy is for two layers
 of 256 and 128 neurons and seed 1; another seed changes it by 0.1 - 0.2%.
+
+### Random changes of the images
+
+In each epoch the program turns, moves and resizes every training image a
+little, so the network learns the digits and not the exact pixels. It gets
+better at untidy digits, like those drawn in the window. The files with test
+images are never changed.
 
 ### Settings file
 
@@ -108,10 +119,15 @@ The files in `configs` are examples:
     "loss": "cross-entropy"
   },
   "training": {
-    "epochs": 15,
+    "epochs": 30,
     "learning_rate": 0.2,
     "batch_size": 32,
     "seed": 1
+  },
+  "augmentation": {
+    "rotation": 15,
+    "shift": 1,
+    "scale": 0.15
   }
 }
 ```
@@ -149,6 +165,7 @@ of the network don't know about each other's details:
 | `DenseLayer` | Weights of one layer: sums, gradients and updates |
 | `Network` | Puts layers and functions together, gives answers |
 | `Trainer` | Epochs, order of the images, progress and cancelling |
+| `Samples` | Images for the training. `augment()` wraps them and changes each one at random. |
 | `Config` | All the settings, from a file, the command line or the window |
 
 To add an activation function, write its formula and derivative in

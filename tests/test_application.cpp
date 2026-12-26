@@ -80,7 +80,9 @@ TEST_F(ApplicationTest, Version) {
 }
 
 TEST_F(ApplicationTest, TrainsAndRecognizes) {
-    ASSERT_EQ(train({"-s", "16", "-e", "20"}), EXIT_SUCCESS) << m_errors;
+    // In these images a digit moved by one pixel is another digit
+    ASSERT_EQ(train({"-s", "16", "-e", "20", "--no-augmentation"}),
+              EXIT_SUCCESS) << m_errors;
     EXPECT_TRUE(contains(m_output, "Accuracy: 100.00% (60 of 60)"))
         << m_output;
     EXPECT_TRUE(contains(m_output, "Model saved to " + m_model));
@@ -128,10 +130,14 @@ TEST_F(ApplicationTest, ReadsConfigFile) {
     EXPECT_TRUE(contains(m_output, "Learning rate\t:\t0.3"));
     EXPECT_TRUE(contains(m_output, "Batch size\t:\t7"));
 
+    EXPECT_TRUE(contains(m_output, "Rotation\t:\t15"));
+
     // The command line wins
     std::filesystem::remove(m_model);
-    ASSERT_EQ(train({"--config", config, "-a", "tanh", "-e", "1"}),
-              EXIT_SUCCESS);
+    ASSERT_EQ(train({"--config", config, "-a", "tanh", "-e", "1",
+                     "--no-augmentation", "--shift", "2"}), EXIT_SUCCESS);
+    EXPECT_TRUE(contains(m_output, "Rotation\t:\t0"));
+    EXPECT_TRUE(contains(m_output, "Shift\t\t:\t2"));
     EXPECT_EQ(hiddenLayers(), "9:tanh");
     EXPECT_TRUE(contains(m_output, "Epoch 1 of 1"));
 }
@@ -151,6 +157,7 @@ TEST_F(ApplicationTest, WrongTrainingOptions) {
         {"-e", "0"}, {"-e", "1001"}, {"-e", "many"}, {"-l", "-1"},
         {"-l", "10.5"}, {"-l", "nan"}, {"-b", "0"}, {"--threads", "-1"},
         {"--seed", "5000000000"}, {"-f", "none.json"}, {"--loss", "none"},
+        {"--rotation", "200"}, {"--shift", "-1"}, {"--scale", "1"},
         {"-a", "step"}, {"-s", ""}, {"-s", "0"}, {"-s", "-5"}, {"-s", "8,"},
         {"-s", "8;7"}, {"-s", "99999999999999999999"}};
     for (const auto& arguments : cases) {

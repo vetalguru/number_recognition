@@ -21,6 +21,7 @@
 #include "version.h"  // NOLINT (build/include_subdir)
 
 #include "include/activation.hpp"
+#include "include/augmentation.hpp"
 #include "include/logger.hpp"
 #include "include/loss.hpp"
 #include "include/mnistcsvdataset.hpp"
@@ -123,6 +124,16 @@ void Application::execute(int aArgc, const char* const aArgv[]) {
         ("batch-size,b", po::value<std::int64_t>(),
             withDefault("Number of images in one training step",
                         training.batchSize).c_str())
+        ("rotation", po::value<double>(),
+            withDefault("Turn the images at random by up to so many degrees",
+                        defaults.augmentation.rotation).c_str())
+        ("shift", po::value<double>(),
+            withDefault("Move the images at random by up to so many pixels",
+                        defaults.augmentation.shift).c_str())
+        ("scale", po::value<double>(),
+            withDefault("Resize the images at random by up to this part",
+                        defaults.augmentation.scale).c_str())
+        ("no-augmentation", "Do not change the images")
         ("seed", po::value<std::int64_t>(),
             withDefault("The same seed gives the same model",
                         training.seed).c_str())
@@ -199,8 +210,17 @@ Config Application::readConfig(const po::variables_map& aVm) {
     overrideUnsigned(aVm, "seed", &training.seed);
     overrideUnsigned(aVm, "threads", &training.threads);
 
+    AugmentationConfig& augmentation = result.augmentation;
+    if (aVm.count("no-augmentation") != 0) {
+        augmentation = AugmentationConfig::none();
+    }
+    override(aVm, "rotation", &augmentation.rotation);
+    override(aVm, "shift", &augmentation.shift);
+    override(aVm, "scale", &augmentation.scale);
+
     check(result.network);
     check(training);
+    check(augmentation);
     return result;
 }
 
@@ -251,6 +271,9 @@ void Application::train(const po::variables_map& aVm) {
              << "\tEpochs num\t:\t" << training.epochs << "\n"
              << "\tLearning rate\t:\t" << learningRate << "\n"
              << "\tBatch size\t:\t" << training.batchSize << "\n"
+             << "\tRotation\t:\t" << config.augmentation.rotation << "\n"
+             << "\tShift\t\t:\t" << config.augmentation.shift << "\n"
+             << "\tScale\t\t:\t" << config.augmentation.scale << "\n"
              << "\tSeed\t\t:\t" << training.seed;
 
     Trainer trainer(training);
@@ -261,8 +284,9 @@ void Application::train(const po::variables_map& aVm) {
 
     LOG_INFO << "Training started...";
     const auto start = std::chrono::steady_clock::now();
-    if (trainer.train(&network, trainSet.samples()) !=
-            TrainingResult::COMPLETED) {
+    const Samples samples =
+        augment(trainSet.samples(), config.augmentation, training.seed);
+    if (trainer.train(&network, samples) != TrainingResult::COMPLETED) {
         throw std::runtime_error(
             "Training failed: the weights overflowed, "
             "try a lower --learning-rate");

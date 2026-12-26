@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- Random turns, shifts and sizes of the training images, on by default. Options
+  `--rotation`, `--shift`, `--scale` and `--no-augmentation`, the section
+  "augmentation" in settings files and a check box in the training window.
+
+### Changed
+
+- The default training has 30 epochs instead of 15, because the changed images
+  take longer to learn.
+
 ## 0.8.0
 
 ### Added

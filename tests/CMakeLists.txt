@@ -22,6 +22,7 @@ function(add_unit_test name)
 endfunction()
 
 add_unit_test(test_activation GTest::gtest_main ${LIB_RECOGNITION_NAME})
+add_unit_test(test_augmentation GTest::gtest_main ${LIB_RECOGNITION_NAME})
 add_unit_test(test_config GTest::gtest_main ${LIB_RECOGNITION_NAME})
 target_compile_definitions(test_config PRIVATE CONFIG_DIR="${CMAKE_SOURCE_DIR}/configs")
 add_unit_test(test_digit_image GTest::gtest_main ${LIB_RECOGNITION_NAME})

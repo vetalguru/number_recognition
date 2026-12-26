@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "include/kernels.hpp"
+#include "include/randomnumbers.hpp"
 #include "include/threadpool.hpp"
 
 namespace {
@@ -56,13 +57,9 @@ void DenseLayer::setWeights(std::vector<float> aWeights,
 }
 
 void DenseLayer::randomize(float aLimit, std::mt19937* aGenerator) {
-    // The standard distributions give different numbers in different standard
-    // libraries, std::mt19937 itself does not
-    constexpr double kHalfRange = 2147483648.0;  // 2^31
     for (float& weight : m_weights) {
-        const double number =
-            static_cast<double>((*aGenerator)()) / kHalfRange - 1.0;
-        weight = aLimit * static_cast<float>(number);
+        weight = aLimit *
+            static_cast<float>(randomFromMinusOneToOne(aGenerator));
     }
     std::fill(m_biases.begin(), m_biases.end(), 0.0F);
 }
