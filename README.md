@@ -13,6 +13,25 @@ With the default settings the network recognizes **98.62%** of the 10,000 MNIST
 test images. The training on all 60,000 images takes 21 seconds on a cloud
 machine with 4 virtual cores.
 
+## Download
+
+The [releases](https://github.com/vetalguru/number_recognition/releases) have
+both programs with a trained model, so there is nothing to build or train.
+
+**Windows 10 and 11.** Unpack `number_recognition-<version>-windows-x64.zip`
+and start `numrecognition.exe`. The program is not signed, so Windows may warn
+you at the first start: choose **More info > Run anyway**.
+
+**Ubuntu 24.04, 26.04 and Debian 13.** Install the package and start
+**Number recognition** from the menu or `numrecognition` in a terminal:
+
+```sh
+sudo apt install ./number-recognition_<version>_amd64.deb
+```
+
+To train your own model you also need the
+[MNIST images](data/mnist/mnist_datasets_csv.zip), they are not in the packages.
+
 ## Build
 
 You need a C++17 compiler, CMake 3.25, Boost 1.74 (JSON and Program Options)
@@ -27,6 +46,10 @@ cmake --build build -j
 ctest --test-dir build
 ```
 
+On Windows use the CLANG64 shell of [MSYS2](https://www.msys2.org) and the same
+commands. The packages are `git` and, with the prefix
+`mingw-w64-clang-x86_64-`, `clang`, `cmake`, `ninja`, `boost` and `qt6-base`.
+
 CMake unpacks the MNIST data to `build/mnist`. Useful options:
 
 | Option | Default | Meaning |
@@ -35,6 +58,7 @@ CMake unpacks the MNIST data to `build/mnist`. Useful options:
 | `NUMREC_BUILD_TESTS` | `ON` | Build the tests |
 | `NUMREC_SANITIZE` | empty | Sanitizers, for example `address,undefined` or `thread` |
 | `NUMREC_COVERAGE` | `OFF` | Measure the test coverage |
+| `NUMREC_MODEL` | empty | Trained model to put into the package |
 
 ## Command line
 
@@ -143,6 +167,8 @@ from 0 (background) to 255 (ink). A header line is optional.
 
 ## Window
 
+The window of an installed program has a model already, so go to step 3.
+
 1. Get a model: train it with `numrec` or with **Model > Learn model**. There
    you choose the layers, the activation function, the number of epochs and the
    learning rate, or load them from a settings file.
@@ -183,6 +209,7 @@ so the result does not depend on the number of threads.
 | `cmd` | `numrec` |
 | `gui` | `numrecognition` |
 | `configs` | Examples of settings |
+| `packaging` | Icon and other files of the packages |
 | `tests` | Tests, some of them train on real MNIST images |
 
 Model files are JSON. Files of all older versions still load.

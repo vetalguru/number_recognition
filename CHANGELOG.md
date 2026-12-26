@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0
+
+### Added
+
+- Ready packages in the releases: a zip file for Windows and a deb package for
+  Ubuntu and Debian. They have a trained model, and the window opens it at
+  start.
+- The programs build and pass their tests on Windows, with MSYS2.
+- An icon and an entry in the menu of applications.
+
+### Changed
+
+- The choice between the AVX2 loops and the usual ones no longer needs Linux.
+  The models stay the same.
+
 ## 0.9.0
 
 ### Added

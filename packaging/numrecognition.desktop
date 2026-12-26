@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Number recognition
+Comment=Draw a digit and see how a neural network reads it
+Exec=numrecognition
+Icon=numrecognition
+Terminal=false
+Categories=Education;Science;ArtificialIntelligence;

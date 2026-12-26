@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(number_recognition
-    VERSION 0.9.0
+    VERSION 0.10.0
     DESCRIPTION "A neural network for MNIST image recognition"
     LANGUAGES CXX
 )
@@ -9,6 +9,7 @@ project(number_recognition
 option(NUMREC_BUILD_GUI "Build the Qt application" ON)
 option(NUMREC_BUILD_TESTS "Build the tests" ON)
 option(NUMREC_COVERAGE "Measure the test coverage" OFF)
+set(NUMREC_MODEL "" CACHE FILEPATH "Trained model to install, the window opens it at start")
 set(NUMREC_SANITIZE "" CACHE STRING "Sanitizers, for example address,undefined or thread")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -29,6 +30,17 @@ if(NUMREC_COVERAGE)
     # The threads must not lose the counts of each other
     add_compile_options(--coverage -fprofile-update=atomic)
     add_link_options(--coverage)
+endif()
+
+# In Windows everything is in one folder that can be put anywhere
+if(WIN32)
+    enable_language(RC)
+    set(CMAKE_INSTALL_BINDIR .)
+    set(NUMREC_DATA_DIR .)
+    set(NUMREC_DOC_DIR .)
+else()
+    set(NUMREC_DATA_DIR share/number_recognition)
+    set(NUMREC_DOC_DIR share/doc/number-recognition)
 endif()
 
 set(LIB_RECOGNITION_NAME recognition)
@@ -66,3 +78,32 @@ if(NUMREC_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+install(DIRECTORY configs DESTINATION ${NUMREC_DATA_DIR})
+if(NUMREC_MODEL)
+    install(FILES ${NUMREC_MODEL} DESTINATION ${NUMREC_DATA_DIR} RENAME model.json)
+endif()
+if(WIN32)
+    install(FILES LICENSE README.md DESTINATION ${NUMREC_DOC_DIR})
+else()
+    install(FILES LICENSE DESTINATION ${NUMREC_DOC_DIR} RENAME copyright)
+endif()
+
+# "cpack" makes a deb package
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME number-recognition)
+set(CPACK_PACKAGE_CONTACT "Vitalii Shkibtan <vetalguru@users.noreply.github.com>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Neural network that recognizes handwritten digits")
+set(CPACK_PACKAGE_DESCRIPTION
+"The package has a window where you draw a digit and see the answer,
+a command line program that trains the network, and a trained model.")
+set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
+set(CPACK_STRIP_FILES ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SECTION science)
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE https://github.com/vetalguru/number_recognition)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# The rights of the directories must not depend on the umask of the build
+set(CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+include(CPack)

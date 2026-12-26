@@ -3,6 +3,7 @@
 #include "include/mainwindow.hpp"
 
 #include <QAction>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -112,6 +113,24 @@ void MainWindow::openModel(const QString& aFileName) {
     m_network = std::move(network);
     setWindowTitle(QString("%1 - %2").arg(QFileInfo(aFileName).fileName(),
                                           kWindowTitle));
+}
+
+void MainWindow::openInstalledModel(const QString& aProgramDir) {
+    // Windows has it next to the program, Linux in the shared files
+    for (const char *name : {"model.json",
+                             "../share/number_recognition/model.json"}) {
+        const QString fileName = QDir(aProgramDir).filePath(name);
+        if (!QFileInfo::exists(fileName)) {
+            continue;
+        }
+        try {
+            openModel(fileName);
+            return;
+        } catch (const std::exception& e) {
+            qWarning("Unable to load %s: %s", qUtf8Printable(fileName),
+                     e.what());
+        }
+    }
 }
 
 void MainWindow::onRecognizeButtonClick() {
